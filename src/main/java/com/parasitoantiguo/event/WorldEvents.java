@@ -1,0 +1,158 @@
+package com.parasitoantiguo.event;
+
+import com.parasitoantiguo.ParasitoAntiguo;
+import com.parasitoantiguo.entity.ParasiteEntity;
+import com.parasitoantiguo.item.OfferingItem;
+import com.parasitoantiguo.registry.ModEntities;
+import com.parasitoantiguo.registry.ModItems;
+import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.sounds.SoundEvents;
+import net.minecraft.sounds.SoundSource;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.item.ItemEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.SwordItem;
+import net.minecraft.world.item.Tiers;
+import net.minecraft.world.phys.Vec3;
+import net.minecraftforge.event.TickEvent;
+import net.minecraftforge.event.entity.EntityJoinLevelEvent;
+import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingHurtEvent;
+import net.minecraftforge.event.entity.player.PlayerInteractEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = ParasitoAntiguo.MOD_ID)
+public final class WorldEvents {
+    private static final String INFECTED = "ParasitoAntiguoInfected";
+    private static final String HATCH_AT = "ParasitoAntiguoHatchAt";
+    private static final String EGG_CREATED = "ParasitoAntiguoEggCreated";
+    private WorldEvents() {}
+
+    @SubscribeEvent public static void infectPig(PlayerInteractEvent.EntityInteract event) {
+        if (!(event.getTarget() instanceof Pig pig) || event.getLevel().isClientSide) return;
+        ItemStack held = event.getItemStack();
+        if (!held.is(ModItems.DARK_BULB.get())) return;
+        pig.getPersistentData().putBoolean(INFECTED, true);
+        pig.getPersistentData().putLong(HATCH_AT, event.getLevel().getGameTime() + 24000L);
+        if (!event.getEntity().getAbilities().instabuild) held.shrink(1);
+        event.getLevel().playSound(null, pig.blockPosition(), SoundEvents.SLIME_SQUISH, SoundSource.NEUTRAL, 0.7F, 0.65F);
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent public static void interactEgg(PlayerInteractEvent.EntityInteract event) {
+        if (!(event.getTarget() instanceof Pig || event.getTarget() instanceof net.minecraft.world.entity.animal.goat.Goat || event.getTarget() instanceof net.minecraft.world.entity.animal.horse.Llama || event.getTarget() instanceof net.minecraft.world.entity.animal.camel.Camel)) return;
+        if (event.getLevel().isClientSide || !event.getItemStack().is(ModItems.PARASITE_EGG.get())) return;
+        LivingEntity animal = (LivingEntity) event.getTarget();
+        animal.getPersistentData().putBoolean("ParasitoAntiguoEggCarrier", true);
+        animal.getPersistentData().putLong("ParasitoAntiguoEggAt", event.getLevel().getGameTime());
+        if (!event.getEntity().getAbilities().instabuild) event.getItemStack().shrink(1);
+        event.setCanceled(true);
+    }
+
+    @SubscribeEvent public static void playerTick(TickEvent.PlayerTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide || !(event.player.level() instanceof ServerLevel level)) return;
+        Player player = event.player;
+        if (player.tickCount % 10 == 0) {
+            for (Pig pig : level.getEntitiesOfClass(Pig.class, player.getBoundingBox().inflate(24))) {
+                if (!pig.getPersistentData().getBoolean(INFECTED)) continue;
+                if (level.getGameTime() < pig.getPersistentData().getLong(HATCH_AT)) continue;
+                Vec3 direction = pig.getEyePosition().subtract(player.getEyePosition()).normalize();
+                if (player.getLookAngle().dot(direction) > 0.985D && player.hasLineOfSight(pig)) {
+                    ParasiteEntity baby = ModEntities.PARASITE.get().create(level);
+                    if (baby != null) {
+                        baby.setAgeDays(1); baby.moveTo(pig.getX(), pig.getY() + 0.15D, pig.getZ(), pig.getYRot(), 0);
+                        level.addFreshEntity(baby);
+                        pig.getPersistentData().remove(INFECTED); pig.getPersistentData().remove(HATCH_AT);
+                        pig.hurt(level.damageSources().generic(), pig.getHealth() + 1.0F);
+                        level.sendParticles(ParticleTypes.DAMAGE_INDICATOR, pig.getX(), pig.getY()+0.5, pig.getZ(), 28, 0.5, 0.4, 0.5, 0.1);
+                    }
+                    break;
+                }
+            }
+            // An egg placed inside a compatible animal hatches after fifteen in-game minutes.
+            for (LivingEntity carrier : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(64), e -> e.getPersistentData().getBoolean("ParasitoAntiguoEggCarrier"))) {
+                long inserted = carrier.getPersistentData().getLong("ParasitoAntiguoEggAt");
+                if (level.getGameTime() - inserted >= 18000L) {
+                    ParasiteEntity hatchling = ModEntities.PARASITE.get().create(level);
+                    if (hatchling != null) { hatchling.moveTo(carrier.getX(), carrier.getY()+0.1, carrier.getZ(), carrier.getYRot(), 0); level.addFreshEntity(hatchling); }
+                    carrier.getPersistentData().remove("ParasitoAntiguoEggCarrier");
+                    carrier.hurt(level.damageSources().generic(), carrier.getHealth()+1.0F);
+                }
+            }
+            // A dropped egg has a 15-minute in-world life. It can be picked up before expiry.
+            for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(32))) {
+                if (!item.getItem().is(ModItems.PARASITE_EGG.get())) continue;
+                long born = item.getPersistentData().getLong("ParasitoEggBorn");
+                if (born == 0) item.getPersistentData().putLong("ParasitoEggBorn", level.getGameTime());
+                else if (level.getGameTime() - born >= 18000L) {
+                    level.sendParticles(ParticleTypes.SMOKE, item.getX(), item.getY()+0.2, item.getZ(), 24, 0.3, 0.3, 0.3, 0.03);
+                    item.discard();
+                }
+            }
+        }
+        ParasiteEntity guard = level.getEntitiesOfClass(ParasiteEntity.class, player.getBoundingBox().inflate(64)).stream().filter(ParasiteEntity::protectsPlayer).findFirst().orElse(null);
+        if (guard != null && !player.getAbilities().invulnerable && player.fallDistance > 7.0F) {
+            player.fallDistance = 0; player.setDeltaMovement(0, 0, 0);
+            player.teleportTo(guard.getX(), guard.getY()+1.0D, guard.getZ()); player.hurtMarked = true;
+            level.playSound(null, player.blockPosition(), SoundEvents.PHANTOM_FLAP, SoundSource.PLAYERS, 0.7F, 0.6F);
+        }
+    }
+
+    @SubscribeEvent public static void pigDeath(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof Pig pig) || !(pig.level() instanceof ServerLevel level)) return;
+        if (!pig.getPersistentData().getBoolean(INFECTED)) return;
+        ParasiteEntity parasite = ModEntities.PARASITE.get().create(level);
+        if (parasite != null) { parasite.moveTo(pig.getX(), pig.getY(), pig.getZ(), pig.getYRot(), 0); level.addFreshEntity(parasite); }
+        level.sendParticles(ParticleTypes.DAMAGE_INDICATOR, pig.getX(), pig.getY()+0.6, pig.getZ(), 36, 0.7, 0.5, 0.7, 0.15);
+        level.playSound(null, pig.blockPosition(), SoundEvents.ZOMBIE_INFECT, SoundSource.HOSTILE, 1.0F, 0.65F);
+    }
+
+    @SubscribeEvent public static void parasiteDeath(LivingDeathEvent event) {
+        if (!(event.getEntity() instanceof ParasiteEntity parasite) || !(parasite.level() instanceof ServerLevel level)) return;
+        if (parasite.getAgeDays() < 10 || parasite.getPersistentData().getBoolean(EGG_CREATED)) return;
+        parasite.getPersistentData().putBoolean(EGG_CREATED, true);
+        ItemStack egg = new ItemStack(ModItems.PARASITE_EGG.get());
+        ItemEntity dropped = new ItemEntity(level, parasite.getX(), parasite.getY()+0.2, parasite.getZ(), egg);
+        dropped.getPersistentData().putLong("ParasitoEggBorn", level.getGameTime());
+        level.addFreshEntity(dropped);
+        level.sendParticles(ParticleTypes.CRIMSON_SPORE, parasite.getX(), parasite.getY(), parasite.getZ(), 80, 1.4, 0.8, 1.4, 0.04);
+    }
+
+    @SubscribeEvent public static void protectPlayer(LivingHurtEvent event) {
+        if (!(event.getEntity() instanceof Player player) || !(player.level() instanceof ServerLevel level) || event.getSource().getEntity() == null) return;
+        Entity attacker = event.getSource().getEntity();
+        ParasiteEntity guard = level.getEntitiesOfClass(ParasiteEntity.class, player.getBoundingBox().inflate(64)).stream().filter(ParasiteEntity::protectsPlayer).findFirst().orElse(null);
+        if (guard == null || !(attacker instanceof LivingEntity living)) return;
+        event.setAmount(0.0F); guard.setTarget(living); guard.getNavigation().moveTo(living, 1.35D);
+    }
+
+    @SubscribeEvent public static void bossSwordGate(LivingHurtEvent event) {
+        if (!(event.getEntity() instanceof ParasiteEntity parasite) || parasite.getAgeDays() < 10) return;
+        Entity attacker = event.getSource().getEntity();
+        if (attacker instanceof Player player) {
+            ItemStack weapon = player.getMainHandItem();
+            if (weapon.getItem() instanceof SwordItem sword && (sword.getTier() == Tiers.DIAMOND || sword.getTier() == Tiers.NETHERITE)) {
+                parasite.getPersistentData().putBoolean("SwordAwakened", true);
+                return;
+            }
+        }
+        if (!parasite.getPersistentData().getBoolean("SwordAwakened")) event.setAmount(0.0F);
+    }
+
+    @SubscribeEvent public static void offerings(EntityJoinLevelEvent event) {
+        if (!(event.getEntity() instanceof ItemEntity dropped) || event.getLevel().isClientSide) return;
+        if (!dropped.getItem().is(ModItems.COOKIE_OFFERING.get()) && !dropped.getItem().is(ModItems.SUGAR_OFFERING.get()) && !dropped.getItem().is(ModItems.CAKE_OFFERING.get())) return;
+        dropped.setPickUpDelay(10);
+        dropped.level().getEntitiesOfClass(ParasiteEntity.class, dropped.getBoundingBox().inflate(1.5)).stream().findFirst().ifPresent(parasite -> {
+            ItemStack stack = dropped.getItem();
+            if (stack.is(ModItems.COOKIE_OFFERING.get())) OfferingItem.consumeOffer(parasite, dropped, OfferingItem.Kind.COOKIE);
+            else if (stack.is(ModItems.SUGAR_OFFERING.get())) OfferingItem.consumeOffer(parasite, dropped, OfferingItem.Kind.SUGAR);
+            else OfferingItem.consumeOffer(parasite, dropped, OfferingItem.Kind.CAKE);
+        });
+    }
+}

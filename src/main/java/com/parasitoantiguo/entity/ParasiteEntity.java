@@ -1,0 +1,151 @@
+package com.parasitoantiguo.entity;
+
+import com.parasitoantiguo.ai.ParasiteHuntGoal;
+import com.parasitoantiguo.ai.ParasiteMemory;
+import com.parasitoantiguo.growth.GrowthStage;
+import net.minecraft.core.BlockPos;
+import net.minecraft.nbt.CompoundTag;
+import net.minecraft.network.syncher.EntityDataAccessor;
+import net.minecraft.network.syncher.EntityDataSerializers;
+import net.minecraft.network.syncher.SynchedEntityData;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.EntityDimensions;
+import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.Pose;
+import net.minecraft.world.level.block.BedBlock;
+import net.minecraft.world.level.block.ChestBlock;
+import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
+import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.minecraft.world.entity.ai.goal.FloatGoal;
+import net.minecraft.world.entity.ai.goal.MeleeAttackGoal;
+import net.minecraft.world.entity.ai.goal.RandomLookAroundGoal;
+import net.minecraft.world.entity.ai.goal.WaterAvoidingRandomStrollGoal;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+import net.minecraft.world.phys.Vec3;
+
+public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
+    private static final EntityDataAccessor<Integer> AGE_DAYS = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Integer> BEHAVIOR_STATE = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<Boolean> GRABBING = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.BOOLEAN);
+    private final ParasiteMemory memory = new ParasiteMemory();
+    private long lastGrowthDay = Long.MIN_VALUE;
+    private int tentacleCooldown;
+    private int frenzyTicks;
+    private int grabTicks;
+    private int grabbedEntityId = -1;
+
+    public ParasiteEntity(EntityType<? extends net.minecraft.world.entity.monster.Monster> type, Level level) { super(type, level); }
+    public static AttributeSupplier.Builder createAttributes() {
+        return Mob.createMobAttributes().add(Attributes.MAX_HEALTH, 1024.0D).add(Attributes.MOVEMENT_SPEED, 0.30D)
+                .add(Attributes.ATTACK_DAMAGE, 12.0D).add(Attributes.FOLLOW_RANGE, 64.0D)
+                .add(Attributes.KNOCKBACK_RESISTANCE, 0.85D).add(Attributes.ARMOR, 12.0D);
+    }
+    @Override protected void defineSynchedData() {
+        super.defineSynchedData(); entityData.define(AGE_DAYS, 1); entityData.define(BEHAVIOR_STATE, 0); entityData.define(GRABBING, false);
+    }
+    @Override protected void registerGoals() {
+        goalSelector.addGoal(0, new FloatGoal(this));
+        goalSelector.addGoal(2, new MeleeAttackGoal(this, 1.15D, true));
+        goalSelector.addGoal(7, new WaterAvoidingRandomStrollGoal(this, 0.75D));
+        goalSelector.addGoal(8, new RandomLookAroundGoal(this));
+        targetSelector.addGoal(1, new ParasiteHuntGoal(this));
+    }
+    @Override public EntityDimensions getDimensions(Pose pose) { return super.getDimensions(pose).scale(getGrowthStage().scale()); }
+    @Override public void tick() {
+        super.tick();
+        if (level().isClientSide) return;
+        if (level() instanceof ServerLevel server) {
+            long day = server.getDayTime() / 24000L;
+            if (lastGrowthDay == Long.MIN_VALUE) lastGrowthDay = day;
+            if (day > lastGrowthDay) { setAgeDays(getAgeDays() + (int)Math.min(day-lastGrowthDay, 365)); lastGrowthDay = day; refreshDimensions(); }
+        }
+        if (tentacleCooldown > 0) tentacleCooldown--;
+        if (getAgeDays() >= 10) {
+            if (getHealth() < getMaxHealth() && !getPersistentData().getBoolean("SwordAwakened")) heal(Math.min(8.0F, getMaxHealth()-getHealth()));
+            if (tickCount % 30 == 0) frenzyPulse();
+        }
+        sensoryScan();
+        if (grabTicks > 0) updateGrab();
+        if (getTarget() != null && getTarget().isAlive()) {
+            double d = distanceToSqr(getTarget());
+            setBehaviorState(d > 25.0D ? 1 : 2);
+            if (d < 196.0D && tentacleCooldown == 0 && grabTicks == 0) beginGrab(getTarget());
+        } else {
+            setBehaviorState(memory.hasRecentTrail(level().getGameTime(), 660) ? 3 : 0);
+            if (memory.hasRecentTrail(level().getGameTime(), 660)) getNavigation().moveTo(memory.lastKnown().getX()+0.5, memory.lastKnown().getY(), memory.lastKnown().getZ()+0.5, 0.85D);
+        }
+        if (horizontalCollision && getAgeDays() <= 9) setDeltaMovement(getDeltaMovement().x, 0.22D, getDeltaMovement().z);
+    }
+    private void sensoryScan() {
+        if (tickCount % 10 != 0) return;
+        double range = getGrowthStage().detectionRange();
+        Player p = level().getNearestPlayer(this, range);
+        if (p != null) {
+            double d = distanceToSqr(p);
+            boolean noisy = p.isSprinting() || p.isFallFlying() || p.getDeltaMovement().horizontalDistanceSqr() > 0.025D;
+            if (d < 36.0D || noisy && d < range*range) memory.hear(p, level().getGameTime());
+            if (d < 25.0D && hasLineOfSight(p)) memory.see(p, level().getGameTime());
+        }
+    }
+    private void beginGrab(LivingEntity target) {
+        if (target instanceof Player && getAgeDays() < 10) return;
+        grabbedEntityId = target.getId();
+        grabTicks = 34;
+        tentacleCooldown = 100;
+        setGrabbing(true);
+        level().broadcastEntityEvent(this, (byte) 4);
+    }
+    private void updateGrab() {
+        net.minecraft.world.entity.Entity entity = level().getEntity(grabbedEntityId);
+        if (!(entity instanceof LivingEntity prey) || !prey.isAlive()) { grabTicks = 0; setGrabbing(false); grabbedEntityId = -1; return; }
+        Vec3 towardMouth = position().add(0.0D, getBbHeight()*0.35D, 0.0D).subtract(prey.position());
+        Vec3 pull = towardMouth.normalize().scale(0.26D);
+        prey.setDeltaMovement(prey.getDeltaMovement().scale(0.35D).add(pull).add(0.0D, 0.36D, 0.0D));
+        prey.hurtMarked = true;
+        if (grabTicks == 12) prey.hurt(damageSources().mobAttack(this), getAgeDays() >= 10 ? 18.0F : 6.0F);
+        if (grabTicks == 1) prey.setDeltaMovement(prey.getDeltaMovement().add(0.0D, 0.72D, 0.0D));
+        grabTicks--;
+        if (grabTicks <= 0) { setGrabbing(false); grabbedEntityId = -1; }
+    }
+    private void frenzyPulse() {
+        if (!(level() instanceof ServerLevel server)) return;
+        server.sendParticles(net.minecraft.core.particles.ParticleTypes.CLOUD, getX(), getY()+0.4, getZ(), 18, 1.4, 0.4, 1.4, 0.04);
+        if (tickCount % 100 == 0 && level().getGameRules().getBoolean(net.minecraft.world.level.GameRules.RULE_MOBGRIEFING)) {
+            BlockPos center = blockPosition();
+            for (BlockPos pos : BlockPos.betweenClosed(center.offset(-1,0,-1), center.offset(1,2,1))) {
+                net.minecraft.world.level.block.state.BlockState state = level().getBlockState(pos);
+                if (state.isAir() || state.getDestroySpeed(level(), pos) < 0 || isProtectedBlock(pos, state)) continue;
+                level().destroyBlock(pos, true, this);
+            }
+        }
+    }
+    private boolean isProtectedBlock(BlockPos pos, net.minecraft.world.level.block.state.BlockState state) {
+        if (state.getBlock() instanceof BedBlock) return true;
+        if (!(state.getBlock() instanceof ChestBlock)) return false;
+        for (Player player : level().players()) {
+            if (player.getRespawnDimension().equals(level().dimension()) && player.getRespawnPosition() != null
+                    && player.getRespawnPosition().distSqr(pos) <= 2500.0D) return true;
+        }
+        return false;
+    }
+    @Override public boolean onClimbable() { return horizontalCollision && getAgeDays() <= 9; }
+    public boolean protectsPlayer() { return getAgeDays() < 10; }
+    public int getAgeDays() { return entityData.get(AGE_DAYS); }
+    public void setAgeDays(int days) { entityData.set(AGE_DAYS, Math.max(1, days)); }
+    public GrowthStage getGrowthStage() { return GrowthStage.forDay(getAgeDays()); }
+    public int getBehaviorState() { return entityData.get(BEHAVIOR_STATE); }
+    public void setBehaviorState(int state) { entityData.set(BEHAVIOR_STATE, Math.max(0,state)); }
+    public boolean isGrabbing() { return entityData.get(GRABBING); }
+    public void setGrabbing(boolean value) { entityData.set(GRABBING,value); }
+    public ParasiteMemory memory() { return memory; }
+    @Override public void handleEntityEvent(byte id) { if (id == 4) setGrabbing(true); else super.handleEntityEvent(id); }
+    @Override public void addAdditionalSaveData(CompoundTag tag) {
+        super.addAdditionalSaveData(tag); tag.putInt("GrowthDays",getAgeDays()); tag.putInt("BehaviorState",getBehaviorState()); tag.putLong("LastGrowthDay",lastGrowthDay); tag.putInt("TentacleCooldown",tentacleCooldown); tag.putInt("GrabTicks",grabTicks); tag.putInt("GrabbedEntityId",grabbedEntityId); tag.putBoolean("SwordAwakened",getPersistentData().getBoolean("SwordAwakened")); memory.save(tag);
+    }
+    @Override public void readAdditionalSaveData(CompoundTag tag) {
+        super.readAdditionalSaveData(tag); if(tag.contains("GrowthDays"))setAgeDays(tag.getInt("GrowthDays")); if(tag.contains("BehaviorState"))setBehaviorState(tag.getInt("BehaviorState")); lastGrowthDay=tag.getLong("LastGrowthDay"); tentacleCooldown=tag.getInt("TentacleCooldown"); grabTicks=tag.getInt("GrabTicks"); grabbedEntityId=tag.getInt("GrabbedEntityId"); getPersistentData().putBoolean("SwordAwakened",tag.getBoolean("SwordAwakened")); memory.load(tag); refreshDimensions();
+    }
+}

@@ -1,0 +1,5 @@
+{
+  "parasite_stalk": {"sounds": [{"name": "minecraft:entity/enderman/stare", "type": "event"}]},
+  "parasite_listen": {"sounds": [{"name": "minecraft:entity/spider/ambient", "type": "event"}]},
+  "parasite_emerge": {"sounds": [{"name": "minecraft:entity/zombie/ambient", "type": "event"}]}
+}
