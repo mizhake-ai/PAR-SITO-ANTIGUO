@@ -9,6 +9,7 @@ import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
 import net.minecraft.server.level.ServerLevel;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
@@ -126,8 +127,10 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         if (state.getBlock() instanceof BedBlock) return true;
         if (!(state.getBlock() instanceof ChestBlock)) return false;
         for (Player player : level().players()) {
-            if (player.getRespawnDimension().equals(level().dimension()) && player.getRespawnPosition() != null
-                    && player.getRespawnPosition().distSqr(pos) <= 2500.0D) return true;
+            if (player instanceof ServerPlayer serverPlayer
+                    && serverPlayer.getRespawnDimension().equals(level().dimension())
+                    && serverPlayer.getRespawnPosition() != null
+                    && serverPlayer.getRespawnPosition().distSqr(pos) <= 2500.0D) return true;
         }
         return false;
     }
