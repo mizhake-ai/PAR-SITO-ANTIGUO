@@ -194,18 +194,18 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         if (golem == null) return false;
 
         setTarget(null);
-        Vec3 away = position().subtract(golem.position());
-        if (away.lengthSqr() < 0.001D) away = new Vec3(1.0D, 0.0D, 0.0D);
-        away = away.normalize();
-        double escapeDistance = 10.0D;
-        double x = getX() + away.x * escapeDistance;
-        double z = getZ() + away.z * escapeDistance;
-        BlockPos destination = BlockPos.containing(x, getY(), z);
-        if (level().getBlockState(destination).isSolid()) {
-            destination = destination.above();
+        if (tickCount % 10 == 0) {
+            Vec3 away = position().subtract(golem.position());
+            if (away.lengthSqr() < 0.001D) away = new Vec3(1.0D, 0.0D, 0.0D);
+            away = away.normalize();
+            double escapeDistance = 10.0D;
+            double x = getX() + away.x * escapeDistance;
+            double z = getZ() + away.z * escapeDistance;
+            BlockPos destination = BlockPos.containing(x, getY(), z);
+            if (level().getBlockState(destination).isSolid()) destination = destination.above();
+            getNavigation().moveTo(destination.getX() + 0.5D, destination.getY(),
+                    destination.getZ() + 0.5D, 1.35D);
         }
-        getNavigation().moveTo(destination.getX() + 0.5D, destination.getY(),
-                destination.getZ() + 0.5D, 1.35D);
         return true;
     }
 
