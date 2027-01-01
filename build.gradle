@@ -20,3 +20,11 @@ repositories { mavenCentral() }
 dependencies { minecraft 'net.minecraftforge:forge:1.20.1-47.4.32' }
 
  tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+// Copy the original GLB into the runtime assets included in the mod JAR.
+tasks.named('processResources', ProcessResources).configure {
+    from('reference') {
+        include 'deep_monstrosity.glb'
+        into 'assets/parasitoantiguo/models/entity'
+    }
+}
