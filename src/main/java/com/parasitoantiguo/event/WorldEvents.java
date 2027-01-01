@@ -21,6 +21,7 @@ import net.minecraft.world.item.Tiers;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
+import net.minecraftforge.event.entity.living.LivingDropsEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
 import net.minecraftforge.eventbus.api.SubscribeEvent;
@@ -244,11 +245,16 @@ public final class WorldEvents {
         return null;
     }
 
-    @SubscribeEvent public static void preyConsumed(LivingDeathEvent event) {
-        Entity attacker = event.getSource().getEntity();
-        if (attacker instanceof ParasiteEntity parasite && event.getEntity() != parasite
-                && !(event.getEntity() instanceof Player)) {
+    @SubscribeEvent public static void preyConsumed(LivingDropsEvent event) {
+        if (!(event.getSource().getEntity() instanceof ParasiteEntity parasite)
+                || event.getEntity() instanceof Player) return;
+
+        // Most victims are devoured; occasionally the parasite only kills and leaves drops behind.
+        if (parasite.getRandom().nextFloat() < 0.75F) {
+            event.getDrops().clear();
             parasite.onPreyKilled(event.getEntity());
+            event.getEntity().level().playSound(null, event.getEntity().blockPosition(),
+                    SoundEvents.GENERIC_EAT, SoundSource.HOSTILE, 0.9F, 0.65F);
         }
     }
 
