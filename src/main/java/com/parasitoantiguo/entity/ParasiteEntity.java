@@ -31,6 +31,16 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     private static final EntityDataAccessor<Integer> AGE_DAYS = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Integer> BEHAVIOR_STATE = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<Boolean> GRABBING = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.BOOLEAN);
+    private static final EntityDataAccessor<Integer> COLOR_TICKS = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.INT);
+    private static final EntityDataAccessor<String> MODEL_ANIMATION = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.STRING);
+    private static final EntityDataAccessor<Integer> ANIMATION_START_TICK = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.INT);
+    private static final int COLOR_RECOVERY_TICKS = 12000;
+    private int animationHoldUntil;
+    private static final String[] ATTACK_ANIMATIONS = {
+            "att_battle_1_01", "att_battle_3_01", "att_battle_3_02", "att_battle_4_start",
+            "att_battle_5_01", "att_battle_6_01", "att_battle_7_01", "att_battle_8_01",
+            "att_battle_9_01", "att_battle_10_01", "att_battle_11_01", "att_battle_12_01"
+    };
     private final ParasiteMemory memory = new ParasiteMemory();
     private long lastGrowthDay = Long.MIN_VALUE;
     private int tentacleCooldown;
@@ -45,7 +55,13 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.85D).add(Attributes.ARMOR, 12.0D);
     }
     @Override protected void defineSynchedData() {
-        super.defineSynchedData(); entityData.define(AGE_DAYS, 1); entityData.define(BEHAVIOR_STATE, 0); entityData.define(GRABBING, false);
+        super.defineSynchedData();
+        entityData.define(AGE_DAYS, 1);
+        entityData.define(BEHAVIOR_STATE, 0);
+        entityData.define(GRABBING, false);
+        entityData.define(COLOR_TICKS, 0);
+        entityData.define(MODEL_ANIMATION, "idle_normal_1");
+        entityData.define(ANIMATION_START_TICK, 0);
     }
     @Override protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
@@ -54,10 +70,16 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         goalSelector.addGoal(8, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new ParasiteHuntGoal(this));
     }
-    @Override public EntityDimensions getDimensions(Pose pose) { return super.getDimensions(pose).scale(getGrowthStage().scale()); }
+    @Override public EntityDimensions getDimensions(Pose pose) {
+        float scale = 0.01F * getGrowthStage().scale();
+        return EntityDimensions.scalable(6.3F * scale, 3.1F * scale);
+    }
     @Override public void tick() {
         super.tick();
         if (level().isClientSide) return;
+        if (entityData.get(COLOR_TICKS) < COLOR_RECOVERY_TICKS) {
+            entityData.set(COLOR_TICKS, entityData.get(COLOR_TICKS) + 1);
+        }
         if (level() instanceof ServerLevel server) {
             long day = server.getDayTime() / 24000L;
             if (lastGrowthDay == Long.MIN_VALUE) lastGrowthDay = day;
@@ -79,7 +101,34 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
             if (memory.hasRecentTrail(level().getGameTime(), 660)) getNavigation().moveTo(memory.lastKnown().getX()+0.5, memory.lastKnown().getY(), memory.lastKnown().getZ()+0.5, 0.85D);
         }
         if (horizontalCollision && getAgeDays() <= 9) setDeltaMovement(getDeltaMovement().x, 0.22D, getDeltaMovement().z);
+        updateModelAnimation();
     }
+    private void updateModelAnimation() {
+        if (isDeadOrDying()) {
+            if (!"dead_1".equals(getModelAnimation())) setModelAnimation("dead_1", 100);
+            return;
+        }
+        if (getModelAnimation().startsWith("att_") && tickCount < animationHoldUntil) return;
+        boolean moving = getDeltaMovement().horizontalDistanceSqr() > 0.0015D;
+        String wanted;
+        if (getTarget() != null && getTarget().isAlive()) {
+            wanted = moving ? "run_battle_1" : "idle_battle_1";
+        } else {
+            wanted = moving ? "walk_normal_1" : "idle_normal_1";
+        }
+        if (!wanted.equals(getModelAnimation())) setModelAnimation(wanted, 0);
+    }
+
+    @Override
+    public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
+        boolean hit = super.doHurtTarget(target);
+        if (hit && !level().isClientSide) {
+            String attack = ATTACK_ANIMATIONS[random.nextInt(ATTACK_ANIMATIONS.length)];
+            setModelAnimation(attack, 34);
+        }
+        return hit;
+    }
+
     private void sensoryScan() {
         if (tickCount % 10 != 0) return;
         double range = getGrowthStage().detectionRange();
@@ -142,13 +191,38 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     public int getBehaviorState() { return entityData.get(BEHAVIOR_STATE); }
     public void setBehaviorState(int state) { entityData.set(BEHAVIOR_STATE, Math.max(0,state)); }
     public boolean isGrabbing() { return entityData.get(GRABBING); }
+    public void setModelAnimation(String animation, int holdTicks) {
+        if (level().isClientSide) return;
+        entityData.set(MODEL_ANIMATION, animation);
+        entityData.set(ANIMATION_START_TICK, tickCount);
+        animationHoldUntil = tickCount + Math.max(0, holdTicks);
+    }
+    public String getModelAnimation() { return entityData.get(MODEL_ANIMATION); }
+    public int getAnimationStartTick() { return entityData.get(ANIMATION_START_TICK); }
+    public float getColorProgress() {
+        return Math.min(1.0F, entityData.get(COLOR_TICKS) / (float) COLOR_RECOVERY_TICKS);
+    }
     public void setGrabbing(boolean value) { entityData.set(GRABBING,value); }
     public ParasiteMemory memory() { return memory; }
     @Override public void handleEntityEvent(byte id) { if (id == 4) setGrabbing(true); else super.handleEntityEvent(id); }
     @Override public void addAdditionalSaveData(CompoundTag tag) {
-        super.addAdditionalSaveData(tag); tag.putInt("GrowthDays",getAgeDays()); tag.putInt("BehaviorState",getBehaviorState()); tag.putLong("LastGrowthDay",lastGrowthDay); tag.putInt("TentacleCooldown",tentacleCooldown); tag.putInt("GrabTicks",grabTicks); tag.putInt("GrabbedEntityId",grabbedEntityId); tag.putBoolean("SwordAwakened",getPersistentData().getBoolean("SwordAwakened")); memory.save(tag);
+        super.addAdditionalSaveData(tag);
+        tag.putInt("GrowthDays", getAgeDays());
+        tag.putInt("BehaviorState", getBehaviorState());
+        tag.putInt("ColorRecoveryTicks", entityData.get(COLOR_TICKS));
+        tag.putString("ModelAnimation", getModelAnimation());
+        tag.putInt("AnimationStartTick", getAnimationStartTick());
+        tag.putInt("AnimationHoldRemaining", Math.max(0, animationHoldUntil - tickCount));
+        tag.putLong("LastGrowthDay", lastGrowthDay); tag.putInt("TentacleCooldown",tentacleCooldown); tag.putInt("GrabTicks",grabTicks); tag.putInt("GrabbedEntityId",grabbedEntityId); tag.putBoolean("SwordAwakened",getPersistentData().getBoolean("SwordAwakened")); memory.save(tag);
     }
     @Override public void readAdditionalSaveData(CompoundTag tag) {
-        super.readAdditionalSaveData(tag); if(tag.contains("GrowthDays"))setAgeDays(tag.getInt("GrowthDays")); if(tag.contains("BehaviorState"))setBehaviorState(tag.getInt("BehaviorState")); lastGrowthDay=tag.getLong("LastGrowthDay"); tentacleCooldown=tag.getInt("TentacleCooldown"); grabTicks=tag.getInt("GrabTicks"); grabbedEntityId=tag.getInt("GrabbedEntityId"); getPersistentData().putBoolean("SwordAwakened",tag.getBoolean("SwordAwakened")); memory.load(tag); refreshDimensions();
+        super.readAdditionalSaveData(tag);
+        if (tag.contains("GrowthDays")) setAgeDays(tag.getInt("GrowthDays"));
+        if (tag.contains("BehaviorState")) setBehaviorState(tag.getInt("BehaviorState"));
+        if (tag.contains("ColorRecoveryTicks")) entityData.set(COLOR_TICKS, tag.getInt("ColorRecoveryTicks"));
+        if (tag.contains("ModelAnimation")) entityData.set(MODEL_ANIMATION, tag.getString("ModelAnimation"));
+        if (tag.contains("AnimationStartTick")) entityData.set(ANIMATION_START_TICK, tag.getInt("AnimationStartTick"));
+        animationHoldUntil = tickCount + tag.getInt("AnimationHoldRemaining");
+        lastGrowthDay = tag.getLong("LastGrowthDay"); tentacleCooldown=tag.getInt("TentacleCooldown"); grabTicks=tag.getInt("GrabTicks"); grabbedEntityId=tag.getInt("GrabbedEntityId"); getPersistentData().putBoolean("SwordAwakened",tag.getBoolean("SwordAwakened")); memory.load(tag); refreshDimensions();
     }
 }
