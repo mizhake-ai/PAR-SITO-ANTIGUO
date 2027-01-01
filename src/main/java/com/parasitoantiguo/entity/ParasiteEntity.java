@@ -191,12 +191,11 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     public int getAgeDays() { return entityData.get(AGE_DAYS); }
     public void setAgeDays(int days) { entityData.set(AGE_DAYS, Math.max(1, days)); }
     public float getGrowthScale() {
-        int day = getAgeDays();
-        if (day <= 1) return 0.22F;
-        if (day <= 5) return 0.22F + (day - 1) * 0.08F;
-        if (day <= 9) return 0.62F + (day - 5) * 0.395F;
-        if (day <= 13) return 3.30F + (day - 10) * 1.133F;
-        return 6.70F;
+        // Daily scale curve: days 1-5 small, 6-9 medium, day 10 reaches the full colossus.
+        final float[] dailyScale = {0.22F, 0.28F, 0.34F, 0.40F, 0.46F,
+                0.70F, 1.10F, 1.65F, 2.50F, 6.70F};
+        int day = Math.max(1, getAgeDays());
+        return dailyScale[Math.min(day, dailyScale.length) - 1];
     }
 
     public GrowthStage getGrowthStage() { return GrowthStage.forDay(getAgeDays()); }
