@@ -36,8 +36,8 @@ public final class GltfParasiteModel {
             new ResourceLocation(ParasitoAntiguo.MOD_ID, "models/entity/deep_monstrosity.glb");
     private static final ResourceLocation DIFFUSE_TEXTURE =
             new ResourceLocation(ParasitoAntiguo.MOD_ID, "dynamic/deep_monstrosity_diffuse");
-    private static final ResourceLocation WHITE_TEXTURE =
-            new ResourceLocation(ParasitoAntiguo.MOD_ID, "dynamic/deep_monstrosity_white");
+    private static final ResourceLocation BIRTH_TEXTURE =
+            new ResourceLocation(ParasitoAntiguo.MOD_ID, "dynamic/deep_monstrosity_birth");
     private static GltfParasiteModel INSTANCE;
 
     private final float[] positions, normals, uvs, weights;
@@ -47,7 +47,8 @@ public final class GltfParasiteModel {
     private final Matrix4f[] inverseBind;
     private final Map<String, Animation> animations;
     private final ResourceLocation diffuseTexture = DIFFUSE_TEXTURE;
-    private final ResourceLocation whiteTexture = WHITE_TEXTURE;
+    private final ResourceLocation birthTexture = BIRTH_TEXTURE;
+    private final int[] birthVertexColors;
     private final float centerX, centerZ, minY;
     private final float[] skinnedPositions, skinnedNormals;
 
@@ -149,17 +150,26 @@ public final class GltfParasiteModel {
             animations.put(name, new Animation(name, duration, tracks));
         }
 
-        JsonObject image0 = root.getAsJsonArray("images").get(0).getAsJsonObject();
-        JsonObject imageView = views.get(image0.get("bufferView").getAsInt()).getAsJsonObject();
+        // Resolve the diffuse texture from the material rather than assuming image order.
+        JsonObject material = root.getAsJsonArray("materials").get(0).getAsJsonObject();
+        JsonObject specGloss = material.getAsJsonObject("extensions")
+                .getAsJsonObject("KHR_materials_pbrSpecularGlossiness");
+        int diffuseTextureIndex = specGloss.getAsJsonObject("diffuseTexture").get("index").getAsInt();
+        int diffuseImageIndex = root.getAsJsonArray("textures").get(diffuseTextureIndex)
+                .getAsJsonObject().get("source").getAsInt();
+        JsonObject diffuseImage = root.getAsJsonArray("images").get(diffuseImageIndex).getAsJsonObject();
+        JsonObject imageView = views.get(diffuseImage.get("bufferView").getAsInt()).getAsJsonObject();
         int imageOffset = imageView.has("byteOffset") ? imageView.get("byteOffset").getAsInt() : 0;
         int imageLength = imageView.get("byteLength").getAsInt();
         byte[] diffusePng = new byte[imageLength];
         System.arraycopy(binary, imageOffset, diffusePng, 0, imageLength);
+
         NativeImage diffuse = NativeImage.read(new ByteArrayInputStream(diffusePng));
         Minecraft.getInstance().getTextureManager().register(DIFFUSE_TEXTURE, new DynamicTexture(diffuse));
-        NativeImage white = new NativeImage(1, 1, false);
-        white.setPixelRGBA(0, 0, 0xFFFFFFFF);
-        Minecraft.getInstance().getTextureManager().register(WHITE_TEXTURE, new DynamicTexture(white));
+        NativeImage birth = NativeImage.read(new ByteArrayInputStream(diffusePng));
+        applyNewbornBonePallor(birth);
+        Minecraft.getInstance().getTextureManager().register(BIRTH_TEXTURE, new DynamicTexture(birth));
+        birthVertexColors = buildBirthVertexColors();
 
         skinnedPositions = new float[positions.length];
         skinnedNormals = new float[normals.length];
@@ -345,20 +355,34 @@ public final class GltfParasiteModel {
 
         skinVertices(buildPalette(animation, seconds), skinnedPositions, skinnedNormals);
         poseStack.pushPose();
-        poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - entityYaw));
+        // The GLB rig's head faces local +Z (the tail faces -Z). Minecraft yaw zero also faces +Z.
+        poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(-entityYaw));
         float modelScale = 0.01F * entity.getGrowthScale();
         poseStack.scale(modelScale, modelScale, modelScale);
-        renderPass(poseStack, buffers, packedLight, diffuseTexture, 255);
-        int whiteAlpha = Math.round((1.0F - entity.getColorProgress()) * 255.0F);
-        if (whiteAlpha > 0) renderPass(poseStack, buffers, packedLight, whiteTexture, whiteAlpha);
+        if (entity.isInWater()) {
+            // Keep the body visibly half-submerged instead of hovering on top of the water surface.
+            poseStack.translate(0.0F, -122.0F, 0.0F);
+        }
+
+        float colorProgress = entity.getColorProgress();
+        if (colorProgress >= 0.999F) {
+            renderPass(poseStack, buffers, packedLight, diffuseTexture, 255, false);
+        } else {
+            // Preserve the source UV detail from frame one: an ivory-tinted version is the opaque base.
+            renderPass(poseStack, buffers, packedLight, birthTexture, 255, true);
+            int originalAlpha = Math.round(colorProgress * 255.0F);
+            if (originalAlpha > 0) {
+                renderPass(poseStack, buffers, packedLight, diffuseTexture, originalAlpha, false);
+            }
+        }
         poseStack.popPose();
     }
 
     private void renderPass(PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource buffers,
-                            int packedLight, ResourceLocation texture, int alpha) {
-        RenderType renderType = alpha >= 255
+                            int packedLight, ResourceLocation texture, int alpha, boolean newbornTint) {
+        RenderType renderType = alpha >= 255 && !newbornTint
                 ? RenderType.entityCutoutNoCull(texture)
-                : RenderType.entityTranslucent(texture);
+                : newbornTint ? RenderType.entityCutoutNoCull(texture) : RenderType.entityTranslucent(texture);
         VertexConsumer consumer = buffers.getBuffer(renderType);
         var pose = poseStack.last();
         Matrix4f matrix = pose.pose();
@@ -366,26 +390,88 @@ public final class GltfParasiteModel {
         // Minecraft's entity RenderType consumes QUADS, while this GLB primitive is TRIANGLES.
         // Emit each triangle as a degenerate quad (a,b,c,c) so it remains an exact triangle.
         for (int triangle = 0; triangle + 2 < indices.length; triangle += 3) {
-            emitVertex(consumer, matrix, normalMatrix, indices[triangle], packedLight, alpha);
-            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 1], packedLight, alpha);
-            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 2], packedLight, alpha);
-            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 2], packedLight, alpha);
+            emitVertex(consumer, matrix, normalMatrix, indices[triangle], packedLight, alpha, newbornTint);
+            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 1], packedLight, alpha, newbornTint);
+            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 2], packedLight, alpha, newbornTint);
+            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 2], packedLight, alpha, newbornTint);
         }
     }
 
     private void emitVertex(VertexConsumer consumer, Matrix4f matrix, Matrix3f normalMatrix,
-                             int vertex, int packedLight, int alpha) {
+                            int vertex, int packedLight, int alpha, boolean newbornTint) {
         int p = vertex * 3, uv = vertex * 2;
+        int tint = newbornTint ? birthVertexColors[vertex] : 0xFFFFFF;
         consumer.vertex(matrix,
                         skinnedPositions[p] - centerX,
                         skinnedPositions[p + 1] - minY,
                         skinnedPositions[p + 2] - centerZ)
-                .color(255, 255, 255, alpha)
+                .color((tint >> 16) & 255, (tint >> 8) & 255, tint & 255, alpha)
                 .uv(uvs[uv], 1.0F - uvs[uv + 1])
                 .overlayCoords(OverlayTexture.NO_OVERLAY)
                 .uv2(packedLight)
                 .normal(normalMatrix, skinnedNormals[p], skinnedNormals[p + 1], skinnedNormals[p + 2])
                 .endVertex();
+    }
+
+    /**
+     * Re-colors the original albedo toward textured ivory. Luminance and local
+     * contrast are retained so skin folds, plates and markings remain visible.
+     */
+    private static void applyNewbornBonePallor(NativeImage image) {
+        for (int y = 0; y < image.getHeight(); y++) {
+            for (int x = 0; x < image.getWidth(); x++) {
+                int rgba = image.getPixelRGBA(x, y);
+                int red = rgba & 255;
+                int green = (rgba >>> 8) & 255;
+                int blue = (rgba >>> 16) & 255;
+                int alpha = (rgba >>> 24) & 255;
+                float luminance = (0.2126F * red + 0.7152F * green + 0.0722F * blue) / 255.0F;
+                float shade = 0.60F + 0.40F * luminance;
+                float paleRed = 226.0F * shade + red * 0.06F;
+                float paleGreen = 222.0F * shade + green * 0.06F;
+                float paleBlue = 207.0F * shade + blue * 0.08F;
+                int outR = Math.min(255, Math.round(paleRed));
+                int outG = Math.min(255, Math.round(paleGreen));
+                int outB = Math.min(255, Math.round(paleBlue));
+                image.setPixelRGBA(x, y, (alpha << 24) | (outB << 16) | (outG << 8) | outR);
+            }
+        }
+    }
+
+    /**
+     * Bone-gray articulation accents and a warmer skull/neck tone are weighted
+     * from the source rig, not painted onto unrelated UV islands.
+     */
+    private int[] buildBirthVertexColors() {
+        int[] colors = new int[positions.length / 3];
+        for (int vertex = 0; vertex < colors.length; vertex++) {
+            float headWeight = 0.0F;
+            float jointWeight = 0.0F;
+            int offset = vertex * 4;
+            for (int influence = 0; influence < 4; influence++) {
+                float weight = weights[offset + influence];
+                int jointIndex = joints[offset + influence];
+                if (weight <= 0.0001F || jointIndex < 0 || jointIndex >= jointNodes.length) continue;
+                String bone = nodes[jointNodes[jointIndex]].name.toLowerCase(java.util.Locale.ROOT);
+                if (bone.contains("head") || bone.contains("neck") || bone.contains("mouse")) {
+                    headWeight += weight;
+                }
+                if (bone.contains("hand") || bone.contains("forearm") || bone.contains("calf")
+                        || bone.contains("foot") || bone.contains("lega") || bone.contains("legb")
+                        || bone.contains("clavicle")) {
+                    jointWeight += weight;
+                }
+            }
+            headWeight = Math.min(1.0F, headWeight);
+            jointWeight = Math.min(1.0F, jointWeight);
+            float r = 1.0F - 0.10F * headWeight - 0.24F * jointWeight;
+            float g = 1.0F - 0.14F * headWeight - 0.20F * jointWeight;
+            float b = 1.0F - 0.22F * headWeight - 0.18F * jointWeight;
+            colors[vertex] = (Math.round(r * 255.0F) << 16)
+                    | (Math.round(g * 255.0F) << 8)
+                    | Math.round(b * 255.0F);
+        }
+        return colors;
     }
 
     private static boolean isLooping(String name) {
