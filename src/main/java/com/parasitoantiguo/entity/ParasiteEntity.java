@@ -34,7 +34,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     private static final EntityDataAccessor<Integer> COLOR_TICKS = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.INT);
     private static final EntityDataAccessor<String> MODEL_ANIMATION = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.STRING);
     private static final EntityDataAccessor<Integer> ANIMATION_START_TICK = SynchedEntityData.defineId(ParasiteEntity.class, EntityDataSerializers.INT);
-    private static final int COLOR_RECOVERY_TICKS = 12000;
+    private static final int COLOR_RECOVERY_TICKS = 1200;
     private int animationHoldUntil;
     private static final String[] ATTACK_ANIMATIONS = {
             "att_battle_1_01", "att_battle_3_01", "att_battle_3_02", "att_battle_4_start",
@@ -71,7 +71,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         targetSelector.addGoal(1, new ParasiteHuntGoal(this));
     }
     @Override public EntityDimensions getDimensions(Pose pose) {
-        float scale = 0.01F * getGrowthStage().scale();
+        float scale = 0.01F * getGrowthScale();
         // Bounds match the source GLB accessor: ~624 x 306 x 430 model units.
         return EntityDimensions.scalable(624.0F * scale, 306.0F * scale);
     }
@@ -188,6 +188,15 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     public boolean protectsPlayer() { return getAgeDays() < 10; }
     public int getAgeDays() { return entityData.get(AGE_DAYS); }
     public void setAgeDays(int days) { entityData.set(AGE_DAYS, Math.max(1, days)); }
+    public float getGrowthScale() {
+        int day = getAgeDays();
+        if (day <= 1) return 0.22F;
+        if (day <= 5) return 0.22F + (day - 1) * 0.08F;
+        if (day <= 9) return 0.62F + (day - 5) * 0.395F;
+        if (day <= 13) return 3.30F + (day - 10) * 1.133F;
+        return 6.70F;
+    }
+
     public GrowthStage getGrowthStage() { return GrowthStage.forDay(getAgeDays()); }
     public int getBehaviorState() { return entityData.get(BEHAVIOR_STATE); }
     public void setBehaviorState(int state) { entityData.set(BEHAVIOR_STATE, Math.max(0,state)); }
