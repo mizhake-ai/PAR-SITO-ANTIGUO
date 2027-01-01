@@ -406,7 +406,9 @@ public final class GltfParasiteModel {
                         skinnedPositions[p + 1] - minY,
                         skinnedPositions[p + 2] - centerZ)
                 .color((tint >> 16) & 255, (tint >> 8) & 255, tint & 255, alpha)
-                .uv(uvs[uv], 1.0F - uvs[uv + 1])
+                // The source GLB explicitly uses GL_REPEAT in both axes. Native entity textures clamp,
+                // so wrap UVs here to preserve the original atlas layout.
+                .uv(wrapUv(uvs[uv]), wrapUv(1.0F - uvs[uv + 1]))
                 .overlayCoords(OverlayTexture.NO_OVERLAY)
                 .uv2(packedLight)
                 .normal(normalMatrix, skinnedNormals[p], skinnedNormals[p + 1], skinnedNormals[p + 2])
@@ -472,6 +474,10 @@ public final class GltfParasiteModel {
                     | Math.round(b * 255.0F);
         }
         return colors;
+    }
+
+    private static float wrapUv(float value) {
+        return value - (float) Math.floor(value);
     }
 
     private static boolean isLooping(String name) {
