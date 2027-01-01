@@ -72,7 +72,8 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     }
     @Override public EntityDimensions getDimensions(Pose pose) {
         float scale = 0.01F * getGrowthStage().scale();
-        return EntityDimensions.scalable(6.3F * scale, 3.1F * scale);
+        // Bounds match the source GLB accessor: ~624 x 306 x 430 model units.
+        return EntityDimensions.scalable(624.0F * scale, 306.0F * scale);
     }
     @Override public void tick() {
         super.tick();
