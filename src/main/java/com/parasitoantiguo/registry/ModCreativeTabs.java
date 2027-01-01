@@ -1,0 +1,30 @@
+package com.parasitoantiguo.registry;
+
+import com.parasitoantiguo.ParasitoAntiguo;
+import net.minecraft.world.item.CreativeModeTabs;
+import net.minecraftforge.event.BuildCreativeModeTabContentsEvent;
+import net.minecraftforge.eventbus.api.SubscribeEvent;
+import net.minecraftforge.fml.common.Mod;
+
+@Mod.EventBusSubscriber(modid = ParasitoAntiguo.MOD_ID, bus = Mod.EventBusSubscriber.Bus.MOD)
+public final class ModCreativeTabs {
+    private ModCreativeTabs() {}
+
+    @SubscribeEvent
+    public static void addItems(BuildCreativeModeTabContentsEvent event) {
+        if (event.getTabKey() == CreativeModeTabs.SPAWN_EGGS) {
+            event.accept(ModItems.PARASITE_SPAWN_EGG);
+        }
+        if (event.getTabKey() == CreativeModeTabs.NATURAL_BLOCKS) {
+            event.accept(ModItems.DARK_BULB);
+        }
+        if (event.getTabKey() == CreativeModeTabs.INGREDIENTS) {
+            event.accept(ModItems.PARASITE_EGG);
+        }
+        if (event.getTabKey() == CreativeModeTabs.FOOD_AND_DRINKS) {
+            event.accept(ModItems.COOKIE_OFFERING);
+            event.accept(ModItems.SUGAR_OFFERING);
+            event.accept(ModItems.CAKE_OFFERING);
+        }
+    }
+}
