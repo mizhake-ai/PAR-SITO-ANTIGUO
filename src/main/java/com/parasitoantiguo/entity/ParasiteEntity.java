@@ -362,6 +362,10 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     public boolean hurt(DamageSource source, float amount) {
         boolean hurt = super.hurt(source, amount);
         if (hurt && !level().isClientSide && !isDeadOrDying()) {
+            if (source.getEntity() instanceof LivingEntity attacker
+                    && (!(attacker instanceof Player) || getAgeDays() >= 10)) {
+                setTarget(attacker);
+            }
             String animation = getModelAnimation();
             if (!animation.startsWith("att_") && !animation.startsWith("dead_")) {
                 setModelAnimation("dmg_critical_start_1", 24);
@@ -432,6 +436,11 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
 
     public void setAgeDays(int days) {
         entityData.set(AGE_DAYS, Math.max(1, days));
+        var damage = getAttribute(Attributes.ATTACK_DAMAGE);
+        if (damage != null) {
+            // Older specimens have a clear advantage when several parasites fight.
+            damage.setBaseValue(12.0D + getAgeDays() * 1.7D);
+        }
         refreshDimensions();
     }
 
