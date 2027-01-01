@@ -14,7 +14,10 @@ public class OfferingItem extends Item {
     public static void consumeOffer(ParasiteEntity parasite, ItemEntity itemEntity, Kind kind){
         if(parasite.getAgeDays()>=10){itemEntity.discard();return;}
         switch(kind){
-            case COOKIE -> parasite.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 20*90, 1));
+            case COOKIE -> {
+                parasite.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 20 * 90, 1));
+                parasite.hurt(parasite.damageSources().magic(), 4.0F);
+            }
             case SUGAR -> parasite.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.POISON, 20 * 30, 1));
             case CAKE -> parasite.hurt(parasite.damageSources().magic(), parasite.getHealth() + 1.0F);
         }
