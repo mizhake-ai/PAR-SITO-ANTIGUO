@@ -41,6 +41,8 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
             "att_battle_5_01", "att_battle_6_01", "att_battle_7_01", "att_battle_8_01",
             "att_battle_9_01", "att_battle_10_01", "att_battle_11_01", "att_battle_12_01"
     };
+    // Full clip durations (seconds converted to ticks), measured from the supplied GLB.
+    private static final int[] ATTACK_DURATION_TICKS = {61, 30, 27, 40, 30, 30, 40, 30, 40, 95, 24, 24};
     private final ParasiteMemory memory = new ParasiteMemory();
     private long lastGrowthDay = Long.MIN_VALUE;
     private int tentacleCooldown;
@@ -124,8 +126,8 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     public boolean doHurtTarget(net.minecraft.world.entity.Entity target) {
         boolean hit = super.doHurtTarget(target);
         if (hit && !level().isClientSide) {
-            String attack = ATTACK_ANIMATIONS[random.nextInt(ATTACK_ANIMATIONS.length)];
-            setModelAnimation(attack, 34);
+            int attackIndex = random.nextInt(ATTACK_ANIMATIONS.length);
+            setModelAnimation(ATTACK_ANIMATIONS[attackIndex], ATTACK_DURATION_TICKS[attackIndex]);
         }
         return hit;
     }
