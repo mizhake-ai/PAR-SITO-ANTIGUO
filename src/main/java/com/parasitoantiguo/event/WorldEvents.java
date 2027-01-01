@@ -31,6 +31,9 @@ public final class WorldEvents {
     private static final String INFECTED = "ParasitoAntiguoInfected";
     private static final String HATCH_AT = "ParasitoAntiguoHatchAt";
     private static final String EGG_CREATED = "ParasitoAntiguoEggCreated";
+    private static final String PIG_DIG_STARTED = "ParasitoAntiguoPigDigStarted";
+    private static final String PIG_DIG_BULB = "ParasitoAntiguoPigDigBulb";
+    private static final String PIG_DIG_DONE = "ParasitoAntiguoPigDigDone";
     private WorldEvents() {}
 
     @SubscribeEvent public static void infectPig(PlayerInteractEvent.EntityInteract event) {
@@ -59,7 +62,10 @@ public final class WorldEvents {
         Player player = event.player;
         if (player.tickCount % 10 == 0) {
             for (Pig pig : level.getEntitiesOfClass(Pig.class, player.getBoundingBox().inflate(24))) {
-                if (!pig.getPersistentData().getBoolean(INFECTED)) continue;
+                if (!pig.getPersistentData().getBoolean(INFECTED)) {
+                    processObservedPigDigging(player, pig, level);
+                    continue;
+                }
                 if (level.getGameTime() < pig.getPersistentData().getLong(HATCH_AT)) continue;
                 Vec3 direction = pig.getEyePosition().subtract(player.getEyePosition()).normalize();
                 if (player.getLookAngle().dot(direction) > 0.985D && player.hasLineOfSight(pig)) {
@@ -101,6 +107,62 @@ public final class WorldEvents {
             player.teleportTo(guard.getX(), guard.getY()+1.0D, guard.getZ()); player.hurtMarked = true;
             level.playSound(null, player.blockPosition(), SoundEvents.PHANTOM_FLAP, SoundSource.PLAYERS, 0.7F, 0.6F);
         }
+    }
+
+    /**
+     * A pig occasionally digs up the bulb only while the nearby player is
+     * visibly watching it. Looking away cancels the observed event.
+     */
+    private static void processObservedPigDigging(Player player, Pig pig, ServerLevel level) {
+        var data = pig.getPersistentData();
+        if (data.getBoolean(PIG_DIG_DONE)) return;
+
+        boolean watching = player.distanceToSqr(pig) <= 24.0D * 24.0D
+                && player.hasLineOfSight(pig)
+                && player.getLookAngle().dot(pig.getEyePosition().subtract(player.getEyePosition()).normalize()) > 0.985D;
+
+        if (!data.contains(PIG_DIG_STARTED)) {
+            if (!watching || player.getRandom().nextInt(200) != 0) return;
+            data.putLong(PIG_DIG_STARTED, level.getGameTime());
+            level.playSound(null, pig.blockPosition(), SoundEvents.SLIME_SQUISH, SoundSource.NEUTRAL, 0.8F, 0.55F);
+            level.sendParticles(ParticleTypes.CLOUD, pig.getX(), pig.getY() + 0.05D, pig.getZ(), 5, 0.22D, 0.05D, 0.22D, 0.01D);
+            return;
+        }
+
+        if (!watching) {
+            discardTemporaryBulbs(pig);
+            data.remove(PIG_DIG_STARTED);
+            data.remove(PIG_DIG_BULB);
+            return;
+        }
+
+        long elapsed = level.getGameTime() - data.getLong(PIG_DIG_STARTED);
+        if (elapsed >= 40L && !data.getBoolean(PIG_DIG_BULB)) {
+            ItemEntity bulb = new ItemEntity(level, pig.getX(), pig.getY() + 0.08D, pig.getZ(),
+                    new ItemStack(ModItems.DARK_BULB.get()));
+            bulb.setPickUpDelay(32767);
+            bulb.getPersistentData().putBoolean("ParasitoAntiguoTemporaryPigBulb", true);
+            level.addFreshEntity(bulb);
+            data.putBoolean(PIG_DIG_BULB, true);
+            level.playSound(null, pig.blockPosition(), SoundEvents.SLIME_SQUISH, SoundSource.NEUTRAL, 0.65F, 0.8F);
+            level.sendParticles(ParticleTypes.CRIMSON_SPORE, pig.getX(), pig.getY() + 0.2D, pig.getZ(), 8, 0.18D, 0.08D, 0.18D, 0.01D);
+        }
+
+        if (elapsed >= 100L) {
+            discardTemporaryBulbs(pig);
+            data.putBoolean(PIG_DIG_DONE, true);
+            data.putBoolean(INFECTED, true);
+            data.putLong(HATCH_AT, level.getGameTime() + 24000L);
+            data.remove(PIG_DIG_STARTED);
+            data.remove(PIG_DIG_BULB);
+            level.playSound(null, pig.blockPosition(), SoundEvents.SLIME_SQUISH, SoundSource.NEUTRAL, 0.9F, 0.45F);
+        }
+    }
+
+    private static void discardTemporaryBulbs(Pig pig) {
+        pig.level().getEntitiesOfClass(ItemEntity.class, pig.getBoundingBox().inflate(2.0D),
+                item -> item.getPersistentData().getBoolean("ParasitoAntiguoTemporaryPigBulb"))
+                .forEach(Entity::discard);
     }
 
     @SubscribeEvent public static void pigDeath(LivingDeathEvent event) {
