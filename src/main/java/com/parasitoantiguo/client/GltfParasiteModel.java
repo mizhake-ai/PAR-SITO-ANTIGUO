@@ -7,66 +7,16 @@ import com.google.gson.JsonParser;
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.math.Axis;
-import com.mojang.blaze3d.vertex.PoseStack.Pose;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
-import com.mojang.blaze3d.vertex.VertexBuffer;
-import com.mojang.blaze3d.vertex.BufferUploader;
-import com.mojang.blaze3d.vertex.MeshData;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
-import com.mojang.blaze3d.vertex.VertexSorting;
-import com.mojang.blaze3d.vertex.PoseStack;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.DefaultVertexFormat;
-import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.Tesselator;
-import com.mojang.blaze3d.vertex.VertexFormat.Mode;
-import com.mojang.blaze3d.vertex.VertexSorting;
+import com.parasitoantiguo.ParasitoAntiguo;
+import com.parasitoantiguo.entity.ParasiteEntity;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.RenderType;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.OverlayTexture;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.packs.resources.Resource;
-import com.parasitoantiguo.ParasitoAntiguo;
-import com.parasitoantiguo.entity.ParasiteEntity;
-import org.joml.Matrix3f;
 import org.joml.Matrix4f;
+import org.joml.Matrix3f;
 import org.joml.Quaternionf;
 
 import java.io.ByteArrayInputStream;
@@ -80,11 +30,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Direct GLB 2.0 skinned-mesh renderer.
- * Reads the original Sketchfab GLB, its embedded diffuse image, 63-bone skin and
- * all animation clips. The mesh is never replaced by a block/cube model.
- */
+/** Direct GLB 2.0 renderer for the original skinned Deep Monstrosity mesh. */
 public final class GltfParasiteModel {
     private static final ResourceLocation MODEL_RESOURCE =
             new ResourceLocation(ParasitoAntiguo.MOD_ID, "models/entity/deep_monstrosity.glb");
@@ -94,29 +40,19 @@ public final class GltfParasiteModel {
             new ResourceLocation(ParasitoAntiguo.MOD_ID, "dynamic/deep_monstrosity_white");
     private static GltfParasiteModel INSTANCE;
 
-    private final float[] positions;
-    private final float[] normals;
-    private final float[] uvs;
-    private final int[] joints;
-    private final float[] weights;
-    private final int[] indices;
+    private final float[] positions, normals, uvs, weights;
+    private final int[] joints, indices, jointNodes;
     private final Node[] nodes;
     private final int meshNode;
-    private final int[] jointNodes;
     private final Matrix4f[] inverseBind;
     private final Map<String, Animation> animations;
-    private final ResourceLocation diffuseTexture;
-    private final ResourceLocation whiteTexture;
-    private final float centerX;
-    private final float centerZ;
-    private final float minY;
-    private final float[] skinnedPositions;
-    private final float[] skinnedNormals;
+    private final ResourceLocation diffuseTexture = DIFFUSE_TEXTURE;
+    private final ResourceLocation whiteTexture = WHITE_TEXTURE;
+    private final float centerX, centerZ, minY;
+    private final float[] skinnedPositions, skinnedNormals;
 
     public static synchronized GltfParasiteModel get() {
-        if (INSTANCE == null) {
-            INSTANCE = load();
-        }
+        if (INSTANCE == null) INSTANCE = load();
         return INSTANCE;
     }
 
@@ -141,11 +77,9 @@ public final class GltfParasiteModel {
         }
         if (jsonBytes == null || binary == null) throw new IOException("El GLB no contiene JSON y BIN.");
         JsonObject root = JsonParser.parseString(new String(jsonBytes, StandardCharsets.UTF_8).trim()).getAsJsonObject();
-
         JsonArray views = root.getAsJsonArray("bufferViews");
         JsonArray accessors = root.getAsJsonArray("accessors");
-        positions = readFloats(binary, views, accessors, root.getAsJsonObject("meshes")
-                .getAsJsonArray("unused") == null ? 0 : 0);
+
         JsonObject primitive = root.getAsJsonArray("meshes").get(0).getAsJsonObject()
                 .getAsJsonArray("primitives").get(0).getAsJsonObject();
         JsonObject attributes = primitive.getAsJsonObject("attributes");
@@ -165,16 +99,16 @@ public final class GltfParasiteModel {
         }
         int foundMeshNode = -1;
         for (int i = 0; i < nodes.length; i++) {
-            JsonObject n = nodeArray.get(i).getAsJsonObject();
-            if (n.has("mesh") && n.get("mesh").getAsInt() == 0) { foundMeshNode = i; break; }
+            JsonObject node = nodeArray.get(i).getAsJsonObject();
+            if (node.has("mesh") && node.get("mesh").getAsInt() == 0) { foundMeshNode = i; break; }
         }
         if (foundMeshNode < 0) throw new IOException("No se encontró el nodo de la malla GLB.");
         meshNode = foundMeshNode;
 
         JsonObject skin = root.getAsJsonArray("skins").get(0).getAsJsonObject();
-        JsonArray jointArray = skin.getAsJsonArray("joints");
-        jointNodes = new int[jointArray.size()];
-        for (int i = 0; i < jointNodes.length; i++) jointNodes[i] = jointArray.get(i).getAsInt();
+        JsonArray jointsJson = skin.getAsJsonArray("joints");
+        jointNodes = new int[jointsJson.size()];
+        for (int i = 0; i < jointNodes.length; i++) jointNodes[i] = jointsJson.get(i).getAsInt();
         float[] bindData = readFloats(binary, views, accessors, skin.get("inverseBindMatrices").getAsInt());
         inverseBind = new Matrix4f[jointNodes.length];
         for (int i = 0; i < inverseBind.length; i++) {
@@ -184,17 +118,15 @@ public final class GltfParasiteModel {
         }
 
         animations = new HashMap<>();
-        JsonArray animationArray = root.getAsJsonArray("animations");
-        for (JsonElement animationElement : animationArray) {
-            JsonObject animationJson = animationElement.getAsJsonObject();
+        for (JsonElement element : root.getAsJsonArray("animations")) {
+            JsonObject animationJson = element.getAsJsonObject();
             String name = animationJson.has("name") ? animationJson.get("name").getAsString() : "animation_" + animations.size();
             JsonArray samplers = animationJson.getAsJsonArray("samplers");
             List<Track> tracks = new ArrayList<>();
             float duration = 0.0F;
             for (JsonElement channelElement : animationJson.getAsJsonArray("channels")) {
                 JsonObject channel = channelElement.getAsJsonObject();
-                int samplerIndex = channel.get("sampler").getAsInt();
-                JsonObject sampler = samplers.get(samplerIndex).getAsJsonObject();
+                JsonObject sampler = samplers.get(channel.get("sampler").getAsInt()).getAsJsonObject();
                 JsonObject target = channel.getAsJsonObject("target");
                 int nodeIndex = target.get("node").getAsInt();
                 String path = target.get("path").getAsString();
@@ -212,18 +144,15 @@ public final class GltfParasiteModel {
         int imageLength = imageView.get("byteLength").getAsInt();
         byte[] diffusePng = new byte[imageLength];
         System.arraycopy(binary, imageOffset, diffusePng, 0, imageLength);
-        var textureManager = Minecraft.getInstance().getTextureManager();
-        try (NativeImage diffuse = NativeImage.read(new ByteArrayInputStream(diffusePng))) {
-            textureManager.register(DIFFUSE_TEXTURE, new DynamicTexture(diffuse));
-        }
+        NativeImage diffuse = NativeImage.read(new ByteArrayInputStream(diffusePng));
+        Minecraft.getInstance().getTextureManager().register(DIFFUSE_TEXTURE, new DynamicTexture(diffuse));
         NativeImage white = new NativeImage(1, 1, false);
         white.setPixelRGBA(0, 0, 0xFFFFFFFF);
-        textureManager.register(WHITE_TEXTURE, new DynamicTexture(white));
+        Minecraft.getInstance().getTextureManager().register(WHITE_TEXTURE, new DynamicTexture(white));
 
         skinnedPositions = new float[positions.length];
         skinnedNormals = new float[normals.length];
-        Matrix4f[] defaultPalette = buildPalette(null, 0.0F);
-        skinVertices(defaultPalette, skinnedPositions, skinnedNormals);
+        skinVertices(buildPalette(null, 0.0F), skinnedPositions, skinnedNormals);
         float loX = Float.POSITIVE_INFINITY, hiX = Float.NEGATIVE_INFINITY;
         float loY = Float.POSITIVE_INFINITY, loZ = Float.POSITIVE_INFINITY, hiZ = Float.NEGATIVE_INFINITY;
         for (int i = 0; i < skinnedPositions.length; i += 3) {
@@ -270,7 +199,7 @@ public final class GltfParasiteModel {
             values[i * components + c] = switch (componentType) {
                 case 5126 -> data.getFloat(at);
                 case 5123 -> Short.toUnsignedInt(data.getShort(at));
-                case 5125 -> Integer.toUnsignedLong(data.getInt(at));
+                case 5125 -> (float)Integer.toUnsignedLong(data.getInt(at));
                 case 5121 -> Byte.toUnsignedInt(data.get(at));
                 default -> throw new IOException("Tipo de componente GLB no soportado: " + componentType);
             };
@@ -326,6 +255,7 @@ public final class GltfParasiteModel {
         float[][] translations = new float[nodes.length][];
         float[][] rotations = new float[nodes.length][];
         float[][] scales = new float[nodes.length][];
+        boolean[] changed = new boolean[nodes.length];
         for (int i = 0; i < nodes.length; i++) {
             translations[i] = nodes[i].translation.clone();
             rotations[i] = nodes[i].rotation.clone();
@@ -334,6 +264,7 @@ public final class GltfParasiteModel {
         if (animation != null) for (Track track : animation.tracks) {
             float[] value = track.sample(seconds);
             if (value == null) continue;
+            changed[track.node] = true;
             if ("translation".equals(track.path)) translations[track.node] = value;
             else if ("rotation".equals(track.path)) rotations[track.node] = value;
             else if ("scale".equals(track.path)) scales[track.node] = value;
@@ -343,7 +274,7 @@ public final class GltfParasiteModel {
         for (int i = 0; i < nodes.length; i++) {
             Node node = nodes[i];
             Matrix4f local;
-            if (node.matrix != null && translations[i] == node.translation) {
+            if (node.matrix != null && !changed[i]) {
                 local = new Matrix4f().set(node.matrix);
             } else {
                 float[] t = translations[i], r = rotations[i], s = scales[i];
@@ -392,8 +323,7 @@ public final class GltfParasiteModel {
 
     public void render(ParasiteEntity entity, float entityYaw, float partialTick, PoseStack poseStack,
                        net.minecraft.client.renderer.MultiBufferSource buffers, int packedLight) {
-        String requested = entity.getModelAnimation();
-        Animation animation = animations.get(requested);
+        Animation animation = animations.get(entity.getModelAnimation());
         if (animation == null) animation = animations.get("idle_normal_1");
         float elapsedTicks = Math.max(0.0F, entity.tickCount - entity.getAnimationStartTick() + partialTick);
         float seconds = elapsedTicks / 20.0F;
@@ -402,30 +332,25 @@ public final class GltfParasiteModel {
             else seconds = Math.min(seconds, animation.duration);
         }
 
-        Matrix4f[] palette = buildPalette(animation, seconds);
-        skinVertices(palette, skinnedPositions, skinnedNormals);
-
+        skinVertices(buildPalette(animation, seconds), skinnedPositions, skinnedNormals);
         poseStack.pushPose();
-        poseStack.mulPose(Axis.YP.rotationDegrees(180.0F - entityYaw));
+        poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - entityYaw));
         float modelScale = 0.01F * entity.getGrowthStage().scale();
         poseStack.scale(modelScale, modelScale, modelScale);
-        poseStack.translate(-centerX, -minY, -centerZ);
-        renderPass(entity, poseStack, buffers, packedLight, diffuseTexture, 255);
+        renderPass(poseStack, buffers, packedLight, diffuseTexture, 255);
         int whiteAlpha = Math.round((1.0F - entity.getColorProgress()) * 255.0F);
-        if (whiteAlpha > 0) renderPass(entity, poseStack, buffers, packedLight, whiteTexture, whiteAlpha);
+        if (whiteAlpha > 0) renderPass(poseStack, buffers, packedLight, whiteTexture, whiteAlpha);
         poseStack.popPose();
     }
 
-    private void renderPass(ParasiteEntity entity, PoseStack poseStack,
-                            net.minecraft.client.renderer.MultiBufferSource buffers,
+    private void renderPass(PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource buffers,
                             int packedLight, ResourceLocation texture, int alpha) {
         VertexConsumer consumer = buffers.getBuffer(RenderType.entityTranslucent(texture));
-        Pose pose = poseStack.last();
+        var pose = poseStack.last();
         Matrix4f matrix = pose.pose();
         Matrix3f normalMatrix = pose.normal();
         for (int index : indices) {
-            int p = index * 3;
-            int uv = index * 2;
+            int p = index * 3, uv = index * 2;
             float x = skinnedPositions[p] - centerX;
             float y = skinnedPositions[p + 1] - minY;
             float z = skinnedPositions[p + 2] - centerZ;
@@ -459,9 +384,9 @@ public final class GltfParasiteModel {
             copy(json.getAsJsonArray("rotation"), rotation);
             copy(json.getAsJsonArray("scale"), scale);
             if (json.has("matrix")) {
-                JsonArray a = json.getAsJsonArray("matrix");
+                JsonArray values = json.getAsJsonArray("matrix");
                 matrix = new float[16];
-                for (int i = 0; i < 16; i++) matrix[i] = a.get(i).getAsFloat();
+                for (int i = 0; i < 16; i++) matrix[i] = values.get(i).getAsFloat();
             } else matrix = null;
         }
 
@@ -482,8 +407,7 @@ public final class GltfParasiteModel {
     private static final class Track {
         final int node;
         final String path;
-        final float[] times;
-        final float[] values;
+        final float[] times, values;
         final int components;
         Track(int node, String path, float[] times, float[] values) {
             this.node = node; this.path = path; this.times = times; this.values = values;
