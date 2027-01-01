@@ -349,20 +349,29 @@ public final class GltfParasiteModel {
         var pose = poseStack.last();
         Matrix4f matrix = pose.pose();
         Matrix3f normalMatrix = pose.normal();
-        for (int index : indices) {
-            int p = index * 3, uv = index * 2;
-            float x = skinnedPositions[p] - centerX;
-            float y = skinnedPositions[p + 1] - minY;
-            float z = skinnedPositions[p + 2] - centerZ;
-            float nx = skinnedNormals[p], ny = skinnedNormals[p + 1], nz = skinnedNormals[p + 2];
-            consumer.vertex(matrix, x, y, z)
-                    .color(255, 255, 255, alpha)
-                    .uv(uvs[uv], 1.0F - uvs[uv + 1])
-                    .overlayCoords(OverlayTexture.NO_OVERLAY)
-                    .uv2(packedLight)
-                    .normal(normalMatrix, nx, ny, nz)
-                    .endVertex();
+        // Minecraft's entity RenderType consumes QUADS, while this GLB primitive is TRIANGLES.
+        // Emit each triangle as a degenerate quad (a,b,c,c) so it remains an exact triangle.
+        for (int triangle = 0; triangle + 2 < indices.length; triangle += 3) {
+            emitVertex(consumer, matrix, normalMatrix, indices[triangle], packedLight, alpha);
+            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 1], packedLight, alpha);
+            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 2], packedLight, alpha);
+            emitVertex(consumer, matrix, normalMatrix, indices[triangle + 2], packedLight, alpha);
         }
+    }
+
+    private void emitVertex(VertexConsumer consumer, Matrix4f matrix, Matrix3f normalMatrix,
+                             int vertex, int packedLight, int alpha) {
+        int p = vertex * 3, uv = vertex * 2;
+        consumer.vertex(matrix,
+                        skinnedPositions[p] - centerX,
+                        skinnedPositions[p + 1] - minY,
+                        skinnedPositions[p + 2] - centerZ)
+                .color(255, 255, 255, alpha)
+                .uv(uvs[uv], 1.0F - uvs[uv + 1])
+                .overlayCoords(OverlayTexture.NO_OVERLAY)
+                .uv2(packedLight)
+                .normal(normalMatrix, skinnedNormals[p], skinnedNormals[p + 1], skinnedNormals[p + 2])
+                .endVertex();
     }
 
     private static boolean isLooping(String name) {
