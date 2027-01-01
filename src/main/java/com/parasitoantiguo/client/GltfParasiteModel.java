@@ -123,7 +123,8 @@ public final class GltfParasiteModel {
             String name = animationJson.has("name") ? animationJson.get("name").getAsString() : "animation_" + animations.size();
             JsonArray samplers = animationJson.getAsJsonArray("samplers");
             List<Track> tracks = new ArrayList<>();
-            float duration = 0.0F;
+            float startTime = Float.POSITIVE_INFINITY;
+            float endTime = Float.NEGATIVE_INFINITY;
             for (JsonElement channelElement : animationJson.getAsJsonArray("channels")) {
                 JsonObject channel = channelElement.getAsJsonObject();
                 JsonObject sampler = samplers.get(channel.get("sampler").getAsInt()).getAsJsonObject();
@@ -132,9 +133,19 @@ public final class GltfParasiteModel {
                 String path = target.get("path").getAsString();
                 float[] times = readFloats(binary, views, accessors, sampler.get("input").getAsInt());
                 float[] values = readFloats(binary, views, accessors, sampler.get("output").getAsInt());
-                if (times.length > 0) duration = Math.max(duration, times[times.length - 1]);
+                if (times.length > 0) {
+                    startTime = Math.min(startTime, times[0]);
+                    endTime = Math.max(endTime, times[times.length - 1]);
+                }
                 tracks.add(new Track(nodeIndex, path, times, values));
             }
+            // This GLB stores clips consecutively on one exported timeline. Rebase each clip to t=0.
+            if (Float.isFinite(startTime)) {
+                for (Track track : tracks) {
+                    for (int key = 0; key < track.times.length; key++) track.times[key] -= startTime;
+                }
+            }
+            float duration = Float.isFinite(startTime) ? Math.max(0.0F, endTime - startTime) : 0.0F;
             animations.put(name, new Animation(name, duration, tracks));
         }
 
