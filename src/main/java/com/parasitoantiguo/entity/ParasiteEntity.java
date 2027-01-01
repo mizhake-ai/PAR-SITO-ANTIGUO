@@ -94,6 +94,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
             if (tickCount % 30 == 0) frenzyPulse();
         }
         sensoryScan();
+        redirectHostileAggro();
         if (grabTicks > 0) updateGrab();
         if (getTarget() != null && getTarget().isAlive()) {
             double d = distanceToSqr(getTarget());
@@ -106,6 +107,19 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         if (horizontalCollision && getAgeDays() <= 9) setDeltaMovement(getDeltaMovement().x, 0.22D, getDeltaMovement().z);
         updateModelAnimation();
     }
+    private void redirectHostileAggro() {
+        if (getAgeDays() >= 10 || tickCount % 20 != 0) return;
+        double range = Math.max(32.0D, getGrowthStage().detectionRange());
+        for (Mob hostile : level().getEntitiesOfClass(Mob.class, getBoundingBox().inflate(range),
+                mob -> mob != this && mob.isAlive() && mob.getTarget() instanceof Player)) {
+            Player threatened = (Player) hostile.getTarget();
+            if (threatened.isAlive() && threatened.distanceToSqr(this) <= range * range) {
+                hostile.setTarget(this);
+                if (getTarget() == null || !getTarget().isAlive()) setTarget(hostile);
+            }
+        }
+    }
+
     private void updateModelAnimation() {
         if (isDeadOrDying()) {
             if (!"dead_1".equals(getModelAnimation())) setModelAnimation("dead_1", 100);
