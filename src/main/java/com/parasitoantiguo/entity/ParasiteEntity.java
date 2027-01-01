@@ -155,8 +155,10 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
             setBehaviorState(distance > 25.0D ? 1 : 2);
 
             // Tentacles can only seize prey when the body is actually close and has a clear line.
-            if (distance <= 10.0D && tentacleCooldown == 0 && grabTicks == 0
-                    && hasLineOfSight(target) && !(target instanceof Player && getAgeDays() < 10)) {
+            // Large-body tentacle lifts are reserved for the day-10 colossus.
+            // Before that, prey are hit at close range by the model's claw attack clips.
+            if (getAgeDays() >= 10 && distance <= 10.0D && tentacleCooldown == 0
+                    && grabTicks == 0 && hasLineOfSight(target)) {
                 beginGrab(target);
             }
         } else {
