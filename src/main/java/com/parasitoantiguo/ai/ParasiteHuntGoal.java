@@ -48,8 +48,8 @@ public final class ParasiteHuntGoal extends Goal {
             return parasite.getAgeDays() >= 10 && !player.isCreative() && !player.isSpectator();
         }
         if (entity instanceof ParasiteEntity rival) {
-            // The dominant specimen hunts the weaker one; the victim can retaliate when hit.
-            return rival != parasite && ParasiteEntity.isDominantThan(parasite, rival);
+            // Parasites are territorial predators and always attack other specimens.
+            return rival != parasite;
         }
         // Mob covers vanilla animals, villagers, iron golems, monsters and modded mobs.
         return entity instanceof Mob;
