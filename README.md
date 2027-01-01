@@ -1,34 +1,36 @@
 # Parásito Antiguo — Forge 1.20.1
 
-Proyecto fuente para Minecraft 1.20.1, Forge 47.4.32 y Java 17. Mod ID: `parasitoantiguo`.
+Proyecto de Minecraft **1.20.1**, Forge **47.4.32**, Java **17**. Mod ID: `parasitoantiguo`.
+
+## Modelo 3D integrado
+
+El modelo de entidad ya no usa la figura provisional de cubos. El JAR incluye el archivo original `deep_monstrosity.glb` desde `reference/` y el cliente lee directamente:
+
+- La malla original de 11 867 vértices y 53 304 índices.
+- El esqueleto con 63 articulaciones y sus pesos de piel.
+- Las cuatro imágenes incrustadas del GLB; se usa su textura difusa original.
+- Los 43 clips originales, incluyendo reposo, caminar, correr, ataques, daño crítico y muerte.
+
+La geometría no cambia al crecer. La criatura usa la misma malla y el mismo rig en todas las etapas; únicamente cambia la escala. Al aparecer se superpone un tono blanquecino que se desvanece gradualmente hasta revelar y conservar la textura original. El renderer evalúa las pistas de traslación, rotación y escala del rig y ejecuta un clip de ataque cuando la entidad golpea.
+
+## Objetos
+
+Los objetos registrados se añaden a las pestañas del inventario creativo: huevo generador, bulbo oscuro, huevo parasitario y ofrendas.
 
 ## Compilación
 
-Requiere JDK 17 y Gradle 8.8. Desde la carpeta del proyecto:
+Requiere JDK 17 y Gradle 8.8:
 
 ```bash
 gradle --no-daemon clean build
 ```
 
-El JAR se genera en `build/libs/`. También hay un workflow de GitHub Actions (`.github/workflows/build.yml`) que compila con Java 17 y publica el JAR como artifact.
+El JAR se genera en `build/libs/`. El workflow de GitHub Actions también compila con Java 17 y publica un artifact.
 
-## Contenido implementado en esta versión fuente
+## Atribución
 
-- Entidad Parásito Antiguo con atributos de jefe (1024 HP), guardado NBT y sincronización de etapa/estado.
-- Crecimiento por días: cría (1–5), juvenil (6–9) y coloso (10+), con cambio de escala visual y de colisión.
-- Movimiento terrestre, persecución cuerpo a cuerpo, escalada básica cuando choca contra paredes y memoria de posiciones recientes.
-- Selección de objetivos por etapa: animales y monstruos; el jugador pasa a ser objetivo directo desde el día 10.
-- Captura tentacular funcional de corto alcance: eleva a la presa, inflige daño y la suelta.
-- Regeneración del coloso hasta que recibe el golpe habilitador de una espada de diamante o netherita.
-- Modo de frenesí con partículas y destrucción limitada por `mobGriefing`; camas y cofres próximos al punto de reaparición quedan protegidos.
-- Infección de cerdos con bulbo, incubación de 24 000 ticks y nacimiento cuando el evento es observado; la muerte del cerdo infectado también libera al parásito.
-- Protección básica del jugador antes del día 10, incluida la interceptación de daño de entidades y rescate de caídas largas.
-- Ofrendas: galleta (debilidad), azúcar (veneno) y pastel arrojado (letal antes del día 10).
-- Huevo tras la muerte del coloso, colocación en animales compatibles y temporizador de incubación de 15 minutos.
-- Modelo y textura nativos provisionales, animación de patas y zarcillos, recetas y traducciones.
+El modelo **Deep monstrosity** es de **Vasian-Digital3D**, procedente de Sketchfab, bajo licencia **CC BY 4.0**. Consulta [MODEL_ATTRIBUTION.md](MODEL_ATTRIBUTION.md).
 
-## Alcance técnico pendiente
+## Alcance aún pendiente
 
-El archivo `reference/deep_monstrosity.glb` se conserva como referencia; Minecraft Forge no carga GLB directamente como modelo de entidad. Este proyecto usa por ahora un modelo nativo provisional y no incluye conversión del rig GLB. Tampoco están terminados el acecho procedural de escenas (esquinas, ramas, ventanas), la interceptación física de proyectiles, las animaciones cinematográficas de cadáver/nacimiento, la física de pegoste con colisión propia, el HUD circular del huevo ni la destrucción procedural avanzada de puertas/ventanas y estructuras. Estas funciones no deben considerarse implementadas todavía.
-
-La compilación no ha podido ejecutarse en este entorno: no hay Gradle instalado y la red no permite descargar la distribución. El workflow incluido permite verificarla en GitHub Actions con JDK 17.
+La integración del modelo GLB y sus clips originales no implica que todas las mecánicas descritas en el documento maestro estén completas. Siguen requiriendo trabajo y pruebas dentro del juego, entre ellas: las escenas procedurales de acecho, la infección universal de animales, la física de pegoste con colisión propia, la secuencia cinematográfica de nacimiento, el rescate/intercepción física de proyectiles, el HUD temporizado del huevo, la destrucción avanzada y las animaciones adicionales personalizadas de patas con púas. No deben considerarse terminadas hasta probarlas en una partida real.
