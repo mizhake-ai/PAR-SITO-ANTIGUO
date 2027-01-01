@@ -77,8 +77,8 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     @Override public void tick() {
         super.tick();
         if (level().isClientSide) return;
-        if (entityData.get(COLOR_TICKS) < COLOR_RECOVERY_TICKS) {
-            entityData.set(COLOR_TICKS, entityData.get(COLOR_TICKS) + 1);
+        if (tickCount % 10 == 0 && entityData.get(COLOR_TICKS) < COLOR_RECOVERY_TICKS) {
+            entityData.set(COLOR_TICKS, Math.min(COLOR_RECOVERY_TICKS, entityData.get(COLOR_TICKS) + 10));
         }
         if (level() instanceof ServerLevel server) {
             long day = server.getDayTime() / 24000L;
