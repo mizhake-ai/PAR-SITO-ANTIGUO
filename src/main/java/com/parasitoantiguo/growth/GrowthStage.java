@@ -1,9 +1,9 @@
 package com.parasitoantiguo.growth;
 
 public enum GrowthStage {
-    HATCHLING(1, 5, 0.65F, 16.0F),
-    JUVENILE(6, 9, 1.35F, 28.0F),
-    COLOSSUS(10, Integer.MAX_VALUE, 4.0F, 64.0F);
+    HATCHLING(1, 5, 0.22F, 16.0F),
+    JUVENILE(6, 9, 1.0F, 28.0F),
+    COLOSSUS(10, Integer.MAX_VALUE, 6.7F, 64.0F);
 
     private final int firstDay;
     private final int lastDay;
