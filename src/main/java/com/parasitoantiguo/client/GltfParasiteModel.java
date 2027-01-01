@@ -335,7 +335,7 @@ public final class GltfParasiteModel {
         skinVertices(buildPalette(animation, seconds), skinnedPositions, skinnedNormals);
         poseStack.pushPose();
         poseStack.mulPose(com.mojang.math.Axis.YP.rotationDegrees(180.0F - entityYaw));
-        float modelScale = 0.01F * entity.getGrowthStage().scale();
+        float modelScale = 0.01F * entity.getGrowthScale();
         poseStack.scale(modelScale, modelScale, modelScale);
         renderPass(poseStack, buffers, packedLight, diffuseTexture, 255);
         int whiteAlpha = Math.round((1.0F - entity.getColorProgress()) * 255.0F);
