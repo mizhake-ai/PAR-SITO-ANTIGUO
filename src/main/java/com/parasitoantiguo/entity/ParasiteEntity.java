@@ -60,7 +60,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
     // Exact durations of the source GLB clips, expressed in Minecraft ticks.
     private static final int[] ATTACK_DURATION_TICKS = {
             61, 30, 30, 27, 40, 40, 30, 16, 50, 30, 61, 27,
-            40, 40, 30, 49, 33, 40, 29, 20, 20, 77, 47, 36, 24, 24
+            40, 40, 30, 50, 34, 40, 29, 20, 20, 77, 47, 36, 24, 24
     };
 
     private final ParasiteMemory memory = new ParasiteMemory();
