@@ -15,6 +15,7 @@ import net.minecraft.world.entity.animal.Pig;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.Tiers;
 import net.minecraft.world.phys.Vec3;
@@ -206,15 +207,56 @@ public final class WorldEvents {
         if (!parasite.getPersistentData().getBoolean("SwordAwakened")) event.setAmount(0.0F);
     }
 
-    @SubscribeEvent public static void offerings(EntityJoinLevelEvent event) {
-        if (!(event.getEntity() instanceof ItemEntity dropped) || event.getLevel().isClientSide) return;
-        if (!dropped.getItem().is(ModItems.COOKIE_OFFERING.get()) && !dropped.getItem().is(ModItems.SUGAR_OFFERING.get()) && !dropped.getItem().is(ModItems.CAKE_OFFERING.get())) return;
-        dropped.setPickUpDelay(10);
-        dropped.level().getEntitiesOfClass(ParasiteEntity.class, dropped.getBoundingBox().inflate(1.5)).stream().findFirst().ifPresent(parasite -> {
-            ItemStack stack = dropped.getItem();
-            if (stack.is(ModItems.COOKIE_OFFERING.get())) OfferingItem.consumeOffer(parasite, dropped, OfferingItem.Kind.COOKIE);
-            else if (stack.is(ModItems.SUGAR_OFFERING.get())) OfferingItem.consumeOffer(parasite, dropped, OfferingItem.Kind.SUGAR);
-            else OfferingItem.consumeOffer(parasite, dropped, OfferingItem.Kind.CAKE);
-        });
+    @SubscribeEvent public static void drawFoodToParasite(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.level.isClientSide
+                || !(event.level instanceof ServerLevel level) || level.getGameTime() % 5L != 0L) return;
+
+        for (ParasiteEntity parasite : level.getEntitiesOfClass(ParasiteEntity.class,
+                level.getWorldBorder().getCollisionShape().bounds().inflate(0.0D))) {
+            if (!parasite.isAlive() || parasite.getAgeDays() >= 10) continue;
+            for (ItemEntity dropped : level.getEntitiesOfClass(ItemEntity.class,
+                    parasite.getBoundingBox().inflate(8.0D))) {
+                OfferingItem.Kind kind = offeringKind(dropped.getItem());
+                if (kind == null || parasite.distanceToSqr(dropped) > 64.0D) continue;
+
+                dropped.setPickUpDelay(32767);
+                Vec3 mouth = parasite.position().add(0.0D, Math.max(0.7D, parasite.getBbHeight() * 0.58D), 0.0D);
+                Vec3 direction = mouth.subtract(dropped.position());
+                double distance = direction.length();
+                if (distance <= 1.8D) {
+                    OfferingItem.consumeOffer(parasite, dropped, kind);
+                    level.playSound(null, parasite.blockPosition(), SoundEvents.GENERIC_EAT,
+                            SoundSource.HOSTILE, 0.9F, 0.75F + level.random.nextFloat() * 0.25F);
+                    level.sendParticles(ParticleTypes.CRIMSON_SPORE, dropped.getX(), dropped.getY(),
+                            dropped.getZ(), 8, 0.18D, 0.18D, 0.18D, 0.01D);
+                } else if (distance > 0.001D) {
+                    dropped.setDeltaMovement(dropped.getDeltaMovement().scale(0.45D)
+                            .add(direction.scale(0.13D / distance)));
+                    dropped.hurtMarked = true;
+                }
+            }
+        }
+    }
+
+    private static OfferingItem.Kind offeringKind(ItemStack stack) {
+        if (stack.is(Items.COOKIE) || stack.is(ModItems.COOKIE_OFFERING.get())) return OfferingItem.Kind.COOKIE;
+        if (stack.is(Items.SUGAR) || stack.is(ModItems.SUGAR_OFFERING.get())) return OfferingItem.Kind.SUGAR;
+        if (stack.is(Items.CAKE) || stack.is(ModItems.CAKE_OFFERING.get())) return OfferingItem.Kind.CAKE;
+        return null;
+    }
+
+    @SubscribeEvent public static void preyConsumed(LivingDeathEvent event) {
+        Entity attacker = event.getSource().getEntity();
+        if (attacker instanceof ParasiteEntity parasite && event.getEntity() != parasite
+                && !(event.getEntity() instanceof Player)) {
+            parasite.onPreyKilled(event.getEntity());
+        }
+    }
+
+    @SubscribeEvent public static void parasiteRivalry(LivingHurtEvent event) {
+        if (!(event.getEntity() instanceof ParasiteEntity victim)
+                || !(event.getSource().getEntity() instanceof ParasiteEntity attacker)
+                || victim == attacker || victim.level() != attacker.level()) return;
+        victim.setTarget(attacker);
     }
 }
