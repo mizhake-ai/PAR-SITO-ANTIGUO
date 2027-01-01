@@ -1,6 +1,6 @@
 modLoader="javafml"
 loaderVersion="[47,)"
-license="All Rights Reserved"
+license="Mixed; see MODEL_ATTRIBUTION.md for the CC BY 4.0 model"
 [[mods]]
 modId="parasitoantiguo"
 version="1.0.0"
