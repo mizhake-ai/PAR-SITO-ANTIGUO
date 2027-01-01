@@ -345,7 +345,10 @@ public final class GltfParasiteModel {
 
     private void renderPass(PoseStack poseStack, net.minecraft.client.renderer.MultiBufferSource buffers,
                             int packedLight, ResourceLocation texture, int alpha) {
-        VertexConsumer consumer = buffers.getBuffer(RenderType.entityTranslucent(texture));
+        RenderType renderType = alpha >= 255
+                ? RenderType.entityCutoutNoCull(texture)
+                : RenderType.entityTranslucent(texture);
+        VertexConsumer consumer = buffers.getBuffer(renderType);
         var pose = poseStack.last();
         Matrix4f matrix = pose.pose();
         Matrix3f normalMatrix = pose.normal();
