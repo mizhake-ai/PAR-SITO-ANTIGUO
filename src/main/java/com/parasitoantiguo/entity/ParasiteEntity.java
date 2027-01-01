@@ -16,6 +16,7 @@ import net.minecraft.world.entity.EntityDimensions;
 import net.minecraft.world.entity.EntityType;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.Mob;
+import net.minecraft.world.entity.animal.IronGolem;
 import net.minecraft.world.entity.Pose;
 import net.minecraft.world.entity.ai.attributes.AttributeSupplier;
 import net.minecraft.world.entity.ai.attributes.Attributes;
@@ -148,15 +149,16 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         sensoryScan();
         redirectHostileAggro();
 
-        LivingEntity target = getTarget();
-        if (target != null && target.isAlive()) {
+        boolean fleeing = fleeFromGolems();
+        LivingEntity target = fleeing ? null : getTarget();
+        if (fleeing) {
+            setBehaviorState(4);
+        } else if (target != null && target.isAlive()) {
             getLookControl().setLookAt(target, 30.0F, 30.0F);
             double distance = distanceToSqr(target);
             setBehaviorState(distance > 25.0D ? 1 : 2);
 
-            // Tentacles can only seize prey when the body is actually close and has a clear line.
-            // Large-body tentacle lifts are reserved for the day-10 colossus.
-            // Before that, prey are hit at close range by the model's claw attack clips.
+            // The colossus can grab only visible prey at close range.
             if (getAgeDays() >= 10 && distance <= 10.0D && tentacleCooldown == 0
                     && grabTicks == 0 && hasLineOfSight(target)) {
                 beginGrab(target);
@@ -172,14 +174,39 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         }
 
         if (grabTicks > 0) updateGrab();
-
-        // Small specimens can climb a wall while pursuing prey; no continuous flight impulse.
-        if (horizontalCollision && getAgeDays() <= 9 && getTarget() != null
-                && getNavigation().isInProgress()) {
-            Vec3 velocity = getDeltaMovement();
-            setDeltaMovement(velocity.x, Math.max(velocity.y, 0.12D), velocity.z);
-        }
         updateModelAnimation();
+    }
+
+    /**
+     * Hatchlings avoid iron golems instead of trying to fight them.
+     * Navigation follows a ground destination; there is no artificial upward
+     * velocity, which previously made the creature hover against obstacles.
+     */
+    private boolean fleeFromGolems() {
+        if (getAgeDays() > 5 || tickCount % 5 != 0) return false;
+
+        IronGolem golem = level().getEntitiesOfClass(IronGolem.class,
+                        getBoundingBox().inflate(12.0D),
+                        candidate -> candidate.isAlive() && hasLineOfSight(candidate))
+                .stream()
+                .min((a, b) -> Double.compare(distanceToSqr(a), distanceToSqr(b)))
+                .orElse(null);
+        if (golem == null) return false;
+
+        setTarget(null);
+        Vec3 away = position().subtract(golem.position());
+        if (away.lengthSqr() < 0.001D) away = new Vec3(1.0D, 0.0D, 0.0D);
+        away = away.normalize();
+        double escapeDistance = 10.0D;
+        double x = getX() + away.x * escapeDistance;
+        double z = getZ() + away.z * escapeDistance;
+        BlockPos destination = BlockPos.containing(x, getY(), z);
+        if (level().getBlockState(destination).isSolid()) {
+            destination = destination.above();
+        }
+        getNavigation().moveTo(destination.getX() + 0.5D, destination.getY(),
+                destination.getZ() + 0.5D, 1.35D);
+        return true;
     }
 
     private void sensoryScan() {
@@ -365,7 +392,8 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         boolean hurt = super.hurt(source, amount);
         if (hurt && !level().isClientSide && !isDeadOrDying()) {
             if (source.getEntity() instanceof LivingEntity attacker
-                    && (!(attacker instanceof Player) || getAgeDays() >= 10)) {
+                    && (!(attacker instanceof Player) || getAgeDays() >= 10)
+                    && !(attacker instanceof IronGolem && getAgeDays() <= 5)) {
                 setTarget(attacker);
             }
             String animation = getModelAnimation();
@@ -430,7 +458,9 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
 
     @Override
     public boolean onClimbable() {
-        return horizontalCollision && getAgeDays() <= 9;
+        // No generic wall-climbing: the previous collision-based flag made
+        // large hitboxes stick to walls and appear to levitate.
+        return false;
     }
 
     public boolean protectsPlayer() { return getAgeDays() < 10; }
