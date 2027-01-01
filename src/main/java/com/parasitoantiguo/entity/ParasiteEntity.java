@@ -183,7 +183,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
      * velocity, which previously made the creature hover against obstacles.
      */
     private boolean fleeFromGolems() {
-        if (getAgeDays() > 5 || tickCount % 5 != 0) return false;
+        if (getAgeDays() > 5) return false;
 
         IronGolem golem = level().getEntitiesOfClass(IronGolem.class,
                         getBoundingBox().inflate(12.0D),
