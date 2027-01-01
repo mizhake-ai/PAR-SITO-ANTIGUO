@@ -16,7 +16,7 @@ public class OfferingItem extends Item {
         switch(kind){
             case COOKIE -> parasite.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.WEAKNESS, 20*90, 1));
             case SUGAR -> parasite.addEffect(new net.minecraft.world.effect.MobEffectInstance(net.minecraft.world.effect.MobEffects.POISON, 20 * 30, 1));
-            case CAKE -> parasite.hurt(parasite.damageSources().magic(), 1000.0F);
+            case CAKE -> parasite.hurt(parasite.damageSources().magic(), parasite.getHealth() + 1.0F);
         }
         itemEntity.discard();
     }
