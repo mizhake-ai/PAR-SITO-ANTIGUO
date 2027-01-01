@@ -100,7 +100,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
             setBehaviorState(d > 25.0D ? 1 : 2);
             if (d < 196.0D && tentacleCooldown == 0 && grabTicks == 0) beginGrab(getTarget());
         } else {
-            setBehaviorState(memory.hasRecentTrail(level().getGameTime(), 660) ? 3 : 0);
+            setBehaviorState(memory.hasRecentTrail(level().getGameTime(), 2400) ? 3 : 0);
             if (memory.hasRecentTrail(level().getGameTime(), 660)) getNavigation().moveTo(memory.lastKnown().getX()+0.5, memory.lastKnown().getY(), memory.lastKnown().getZ()+0.5, 0.85D);
         }
         if (horizontalCollision && getAgeDays() <= 9) setDeltaMovement(getDeltaMovement().x, 0.22D, getDeltaMovement().z);
@@ -138,9 +138,13 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         Player p = level().getNearestPlayer(this, range);
         if (p != null) {
             double d = distanceToSqr(p);
-            boolean noisy = p.isSprinting() || p.isFallFlying() || p.getDeltaMovement().horizontalDistanceSqr() > 0.025D;
-            if (d < 36.0D || noisy && d < range*range) memory.hear(p, level().getGameTime());
-            if (d < 25.0D && hasLineOfSight(p)) memory.see(p, level().getGameTime());
+            boolean quietSneaking = p.isCrouching() && d > 36.0D;
+            boolean noisy = p.isSprinting() || p.isFallFlying()
+                    || p.getDeltaMovement().horizontalDistanceSqr() > 0.025D;
+            // The creature is blind: it updates its trail from sound/proximity only.
+            if (!quietSneaking && (d <= 1.0D || d < 36.0D || noisy && d < range * range)) {
+                memory.hear(p, level().getGameTime());
+            }
         }
     }
     private void beginGrab(LivingEntity target) {
