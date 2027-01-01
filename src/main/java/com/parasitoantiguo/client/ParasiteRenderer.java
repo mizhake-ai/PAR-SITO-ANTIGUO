@@ -2,17 +2,30 @@ package com.parasitoantiguo.client;
 
 import com.parasitoantiguo.ParasitoAntiguo;
 import com.parasitoantiguo.entity.ParasiteEntity;
+import net.minecraft.client.renderer.entity.EntityRenderer;
 import net.minecraft.client.renderer.entity.EntityRendererProvider;
-import net.minecraft.client.renderer.entity.MobRenderer;
 import net.minecraft.resources.ResourceLocation;
-import com.mojang.blaze3d.vertex.PoseStack;
 
-public class ParasiteRenderer extends MobRenderer<ParasiteEntity, ParasiteModel> {
-    private static final ResourceLocation TEXTURE = new ResourceLocation(ParasitoAntiguo.MOD_ID, "textures/entity/parasite.png");
-    public ParasiteRenderer(EntityRendererProvider.Context context) { super(context, new ParasiteModel(context.bakeLayer(ClientModEvents.PARASITE_LAYER)), 0.5F); }
-    @Override public ResourceLocation getTextureLocation(ParasiteEntity entity) { return TEXTURE; }
-    @Override protected void scale(ParasiteEntity entity, PoseStack poseStack, float partialTick) {
-        float scale = entity.getGrowthStage().scale();
-        poseStack.scale(scale, scale, scale);
+/** Renders the imported, animated GLB mesh instead of Minecraft's temporary cube model. */
+public final class ParasiteRenderer extends EntityRenderer<ParasiteEntity> {
+    private static final ResourceLocation TEXTURE =
+            new ResourceLocation(ParasitoAntiguo.MOD_ID, "dynamic/deep_monstrosity_diffuse");
+
+    public ParasiteRenderer(EntityRendererProvider.Context context) {
+        super(context);
+        this.shadowRadius = 0.8F;
+    }
+
+    @Override
+    public void render(ParasiteEntity entity, float entityYaw, float partialTick,
+                       com.mojang.blaze3d.vertex.PoseStack poseStack,
+                       net.minecraft.client.renderer.MultiBufferSource buffers, int packedLight) {
+        GltfParasiteModel.get().render(entity, entityYaw, partialTick, poseStack, buffers, packedLight);
+        super.render(entity, entityYaw, partialTick, poseStack, buffers, packedLight);
+    }
+
+    @Override
+    public ResourceLocation getTextureLocation(ParasiteEntity entity) {
+        return TEXTURE;
     }
 }
