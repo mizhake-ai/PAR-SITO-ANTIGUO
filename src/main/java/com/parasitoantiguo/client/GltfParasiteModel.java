@@ -483,12 +483,14 @@ public final class GltfParasiteModel {
 
     private static final class Node {
         int parent = -1;
+        final String name;
         final float[] translation = new float[]{0, 0, 0};
         final float[] rotation = new float[]{0, 0, 0, 1};
         final float[] scale = new float[]{1, 1, 1};
         final float[] matrix;
 
         Node(JsonObject json) {
+            name = json.has("name") ? json.get("name").getAsString() : "node";
             copy(json.getAsJsonArray("translation"), translation);
             copy(json.getAsJsonArray("rotation"), rotation);
             copy(json.getAsJsonArray("scale"), scale);
