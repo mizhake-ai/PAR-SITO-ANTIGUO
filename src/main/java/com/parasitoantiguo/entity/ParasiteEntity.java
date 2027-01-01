@@ -114,8 +114,8 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
 
     @Override
     public EntityDimensions getDimensions(Pose pose) {
-        float scale = 0.01F * getGrowthScale();
-        // Measured from the skinned GLB: ~5.1 wide and 3.2 high in source model units.
+        // Match the visible GLB after its 0.01 unit conversion in the renderer.
+        float scale = getGrowthScale();
         return EntityDimensions.scalable(5.1F * scale, 3.2F * scale);
     }
 
@@ -170,6 +170,13 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         }
 
         if (grabTicks > 0) updateGrab();
+
+        // Small specimens can climb a wall while pursuing prey; no continuous flight impulse.
+        if (horizontalCollision && getAgeDays() <= 9 && getTarget() != null
+                && getNavigation().isInProgress()) {
+            Vec3 velocity = getDeltaMovement();
+            setDeltaMovement(velocity.x, Math.max(velocity.y, 0.12D), velocity.z);
+        }
         updateModelAnimation();
     }
 
