@@ -20,7 +20,6 @@ import net.minecraft.world.item.SwordItem;
 import net.minecraft.world.item.Tiers;
 import net.minecraft.world.phys.Vec3;
 import net.minecraftforge.event.TickEvent;
-import net.minecraftforge.event.entity.EntityJoinLevelEvent;
 import net.minecraftforge.event.entity.living.LivingDeathEvent;
 import net.minecraftforge.event.entity.living.LivingHurtEvent;
 import net.minecraftforge.event.entity.player.PlayerInteractEvent;
@@ -211,8 +210,8 @@ public final class WorldEvents {
         if (event.phase != TickEvent.Phase.END || event.level.isClientSide
                 || !(event.level instanceof ServerLevel level) || level.getGameTime() % 5L != 0L) return;
 
-        for (ParasiteEntity parasite : level.getEntitiesOfClass(ParasiteEntity.class,
-                level.getWorldBorder().getCollisionShape().bounds().inflate(0.0D))) {
+        for (Entity loaded : level.getAllEntities()) {
+            if (!(loaded instanceof ParasiteEntity parasite)) continue;
             if (!parasite.isAlive() || parasite.getAgeDays() >= 10) continue;
             for (ItemEntity dropped : level.getEntitiesOfClass(ItemEntity.class,
                     parasite.getBoundingBox().inflate(8.0D))) {
