@@ -6,6 +6,8 @@ import com.parasitoantiguo.growth.GrowthStage;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.BlockParticleOption;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.DustParticleOptions;
+import org.joml.Vector3f;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -81,7 +83,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         return Mob.createMobAttributes()
                 .add(Attributes.MAX_HEALTH, 1024.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.30D)
-                .add(Attributes.ATTACK_DAMAGE, 14.0D)
+                .add(Attributes.ATTACK_DAMAGE, 5.0D)
                 .add(Attributes.FOLLOW_RANGE, 64.0D)
                 .add(Attributes.KNOCKBACK_RESISTANCE, 0.85D)
                 .add(Attributes.ARMOR, 12.0D);
@@ -143,6 +145,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         }
 
         if (tentacleCooldown > 0) tentacleCooldown--;
+        updateRegeneration();
 
         if (getAgeDays() >= 10 && tickCount % 30 == 0) {
             frenzyPulse();
@@ -177,6 +180,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
 
         if (grabTicks > 0) updateGrab();
         emitGroundMovementEffects();
+        emitBloodTrail();
         updateModelAnimation();
     }
 
@@ -184,6 +188,27 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
      * Dust begins subtly on day six. From day eight onward, moving feet
      * disturb the actual surface block as the creature grows.
      */
+    private void updateRegeneration() {
+        if (!(level() instanceof ServerLevel) || isDeadOrDying() || tickCount % 20 != 0) return;
+        var data = getPersistentData();
+        if (data.getBoolean("SwordRegenerationDisabled")) return;
+        if (getHealth() >= getMaxHealth()) return;
+        boolean slowed = data.getLong("IronSwordSlowUntil") > level().getGameTime();
+        heal(slowed ? 0.15F : 1.0F);
+    }
+
+    private void emitBloodTrail() {
+        if (!(level() instanceof ServerLevel server) || isDeadOrDying()) return;
+        boolean moving = getDeltaMovement().horizontalDistanceSqr() > 0.0025D;
+        if (!moving || tickCount % 8 != 0) return;
+        DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.48F, 0.015F, 0.025F), 1.15F);
+        double width = Math.max(0.25D, Math.min(1.8D, getBbWidth() * 0.22D));
+        server.sendParticles(blood, getX(), getY() + 0.08D, getZ(), 3, width, 0.025D, width, 0.005D);
+        if (getAgeDays() >= 6 && tickCount % 16 == 0) {
+            server.sendParticles(blood, getX(), getY() + 0.15D, getZ(), 2, width * 0.7D, 0.12D, width * 0.7D, 0.012D);
+        }
+    }
+
     private void emitGroundMovementEffects() {
         int day = getAgeDays();
         if (day < 6 || !(level() instanceof ServerLevel server)) return;
@@ -405,7 +430,11 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
             return false;
         }
 
+        var attackAttribute = getAttribute(Attributes.ATTACK_DAMAGE);
+        double previousDamage = attackAttribute == null ? 5.0D : attackAttribute.getBaseValue();
+        if (attackAttribute != null) attackAttribute.setBaseValue(4.0D + random.nextInt(3));
         boolean hit = super.doHurtTarget(target);
+        if (attackAttribute != null) attackAttribute.setBaseValue(previousDamage);
         if (hit && !level().isClientSide) {
             int index = random.nextInt(ATTACK_ANIMATIONS.length);
             String animation = ATTACK_ANIMATIONS[index];
@@ -416,6 +445,11 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
                 duration = 95;
             }
             setModelAnimation(animation, duration);
+            if (target instanceof LivingEntity living && level() instanceof ServerLevel server) {
+                DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.62F, 0.01F, 0.02F), 1.35F);
+                server.sendParticles(blood, living.getX(), living.getY() + living.getBbHeight() * 0.55D,
+                        living.getZ(), 12, 0.35D, 0.35D, 0.35D, 0.035D);
+            }
         }
         return hit;
     }
@@ -428,6 +462,12 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
                     && (!(attacker instanceof Player) || getAgeDays() >= 10)
                     && !(attacker instanceof IronGolem && getAgeDays() <= 5)) {
                 setTarget(attacker);
+            }
+            if (level() instanceof ServerLevel server) {
+                DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.62F, 0.01F, 0.02F), 1.4F);
+                server.sendParticles(blood, getX(), getY() + getBbHeight() * 0.48D, getZ(),
+                        16, Math.max(0.25D, getBbWidth() * 0.18D), 0.35D,
+                        Math.max(0.25D, getBbWidth() * 0.18D), 0.045D);
             }
             String animation = getModelAnimation();
             if (!animation.startsWith("att_") && !animation.startsWith("dead_")) {
@@ -504,7 +544,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         var damage = getAttribute(Attributes.ATTACK_DAMAGE);
         if (damage != null) {
             // Older specimens have a clear advantage when several parasites fight.
-            damage.setBaseValue(12.0D + getAgeDays() * 1.7D);
+            damage.setBaseValue(5.0D);
         }
         refreshDimensions();
     }
