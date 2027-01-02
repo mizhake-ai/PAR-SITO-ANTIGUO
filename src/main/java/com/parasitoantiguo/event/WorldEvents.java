@@ -300,6 +300,35 @@ public final class WorldEvents {
         for (Entity loaded : level.getAllEntities()) {
             if (!(loaded instanceof ItemEntity cocoon) || !cocoon.isAlive()
                     || !cocoon.getItem().is(ModItems.BLACK_COCOON.get())) continue;
+            cocoon.setInvulnerable(true);
+            cocoon.setUnlimitedLifetime();
+            if (cocoon.isInLava()) {
+                cocoon.setNoGravity(true);
+                BlockPos origin = cocoon.blockPosition();
+                BlockPos shore = null;
+                double nearest = Double.MAX_VALUE;
+                for (int dx = -10; dx <= 10; dx++) {
+                    for (int dz = -10; dz <= 10; dz++) {
+                        BlockPos candidate = origin.offset(dx, 0, dz);
+                        if (!level.getBlockState(candidate).getFluidState().isEmpty()
+                                && !level.getBlockState(candidate).isAir()) continue;
+                        BlockPos floor = candidate.below();
+                        if (!level.getBlockState(floor).isSolidRender(level, floor)) continue;
+                        double distance = dx * dx + dz * dz;
+                        if (distance < nearest) { nearest = distance; shore = candidate; }
+                    }
+                }
+                if (shore != null && nearest > 0.0D) {
+                    Vec3 direction = new Vec3(shore.getX() + 0.5D - cocoon.getX(),
+                            0.0D, shore.getZ() + 0.5D - cocoon.getZ()).normalize();
+                    cocoon.setDeltaMovement(direction.scale(0.035D).add(0.0D, 0.025D, 0.0D));
+                } else {
+                    cocoon.setDeltaMovement(0.0D, 0.025D, 0.0D);
+                }
+                cocoon.hurtMarked = true;
+                continue;
+            }
+            cocoon.setNoGravity(false);
             Animal animal = level.getEntitiesOfClass(Animal.class, cocoon.getBoundingBox().inflate(3.0D),
                             candidate -> candidate.isAlive())
                     .stream().min(java.util.Comparator.comparingDouble(cocoon::distanceToSqr)).orElse(null);
