@@ -179,25 +179,25 @@ public final class WorldEvents {
     }
 
     @SubscribeEvent public static void parasiteDeath(LivingDeathEvent event) {
-        if (!(event.getEntity() instanceof ParasiteEntity parasite) || !(parasite.level() instanceof ServerLevel level)) return;
-        if (parasite.getAgeDays() <= 5) {
-            if (parasite.getPersistentData().getBoolean("ParasitoAntiguoCocoonCreated")) return;
-            parasite.getPersistentData().putBoolean("ParasitoAntiguoCocoonCreated", true);
-            ItemEntity cocoon = new ItemEntity(level, parasite.getX(), parasite.getY() + 0.2D,
-                    parasite.getZ(), new ItemStack(ModItems.BLACK_COCOON.get()));
-            cocoon.setPickUpDelay(10);
-            level.addFreshEntity(cocoon);
-            level.sendParticles(ParticleTypes.CRIMSON_SPORE, parasite.getX(), parasite.getY(),
-                    parasite.getZ(), 32, 0.55D, 0.35D, 0.55D, 0.02D);
-            return;
-        }
-        if (parasite.getAgeDays() < 10 || parasite.getPersistentData().getBoolean(EGG_CREATED)) return;
-        parasite.getPersistentData().putBoolean(EGG_CREATED, true);
-        ItemStack egg = new ItemStack(ModItems.PARASITE_EGG.get());
-        ItemEntity dropped = new ItemEntity(level, parasite.getX(), parasite.getY()+0.2, parasite.getZ(), egg);
-        dropped.getPersistentData().putLong("ParasitoEggBorn", level.getGameTime());
-        level.addFreshEntity(dropped);
-        level.sendParticles(ParticleTypes.CRIMSON_SPORE, parasite.getX(), parasite.getY(), parasite.getZ(), 80, 1.4, 0.8, 1.4, 0.04);
+        if (!(event.getEntity() instanceof ParasiteEntity parasite)
+                || !(parasite.level() instanceof ServerLevel level)) return;
+        if (parasite.getPersistentData().getBoolean("ParasitoAntiguoPustuleCreated")) return;
+        parasite.getPersistentData().putBoolean("ParasitoAntiguoPustuleCreated", true);
+
+        // Every life stage leaves the same infectious pustule; age no longer changes the drop.
+        ItemEntity pustule = new ItemEntity(level, parasite.getX(), parasite.getY() + 0.18D,
+                parasite.getZ(), new ItemStack(ModItems.BLACK_COCOON.get()));
+        pustule.setPickUpDelay(10);
+        pustule.setInvulnerable(true);
+        pustule.getPersistentData().putBoolean("ParasitoAntiguoInfectiousPustule", true);
+        level.addFreshEntity(pustule);
+
+        DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.58F, 0.005F, 0.018F), 1.8F);
+        level.sendParticles(blood, parasite.getX(), parasite.getY() + parasite.getBbHeight() * 0.45D,
+                parasite.getZ(), 36, Math.max(0.35D, parasite.getBbWidth() * 0.16D),
+                0.35D, Math.max(0.35D, parasite.getBbWidth() * 0.16D), 0.055D);
+        level.sendParticles(ParticleTypes.CRIMSON_SPORE, parasite.getX(), parasite.getY(),
+                parasite.getZ(), 32, 0.55D, 0.35D, 0.55D, 0.02D);
     }
 
     @SubscribeEvent public static void protectPlayer(LivingHurtEvent event) {
