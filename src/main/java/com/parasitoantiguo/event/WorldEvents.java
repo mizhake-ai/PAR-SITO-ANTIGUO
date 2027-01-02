@@ -332,7 +332,16 @@ public final class WorldEvents {
             Animal animal = level.getEntitiesOfClass(Animal.class, cocoon.getBoundingBox().inflate(3.0D),
                             candidate -> candidate.isAlive())
                     .stream().min(java.util.Comparator.comparingDouble(cocoon::distanceToSqr)).orElse(null);
-            if (animal == null) continue;
+            if (animal == null) {
+                if (level.getGameTime() % 40L == 0L) {
+                    double angle = level.random.nextDouble() * Math.PI * 2.0D;
+                    Vec3 crawl = new Vec3(Math.cos(angle) * 0.025D, 0.0D,
+                            Math.sin(angle) * 0.025D);
+                    cocoon.setDeltaMovement(cocoon.getDeltaMovement().scale(0.45D).add(crawl));
+                    cocoon.hurtMarked = true;
+                }
+                continue;
+            }
             Vec3 toAnimal = animal.position().add(0.0D, animal.getBbHeight() * 0.45D, 0.0D)
                     .subtract(cocoon.position());
             if (toAnimal.lengthSqr() <= 1.8D) {
