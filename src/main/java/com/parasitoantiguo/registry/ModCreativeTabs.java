@@ -17,6 +17,7 @@ public final class ModCreativeTabs {
         } else if (event.getTabKey().equals(CreativeModeTabs.INGREDIENTS)) {
             event.accept(ModItems.DARK_BULB.get());
             event.accept(ModItems.PARASITE_EGG.get());
+            event.accept(ModItems.BLACK_COCOON.get());
         } else if (event.getTabKey().equals(CreativeModeTabs.FOOD_AND_DRINKS)) {
             event.accept(ModItems.COOKIE_OFFERING.get());
             event.accept(ModItems.SUGAR_OFFERING.get());

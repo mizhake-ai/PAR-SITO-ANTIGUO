@@ -17,6 +17,7 @@ public final class ModItems {
     public static final RegistryObject<Item> SUGAR_OFFERING = ITEMS.register("sugar_offering", () -> new OfferingItem(new Item.Properties(), OfferingItem.Kind.SUGAR));
     public static final RegistryObject<Item> CAKE_OFFERING = ITEMS.register("cake_offering", () -> new OfferingItem(new Item.Properties(), OfferingItem.Kind.CAKE));
     public static final RegistryObject<Item> PARASITE_EGG = ITEMS.register("parasite_egg", () -> new Item(new Item.Properties().stacksTo(1)));
+    public static final RegistryObject<Item> BLACK_COCOON = ITEMS.register("black_cocoon", () -> new Item(new Item.Properties().stacksTo(1)));
     private ModItems() {}
     public static void register(IEventBus bus) { ITEMS.register(bus); }
 }
