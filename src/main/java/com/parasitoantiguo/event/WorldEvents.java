@@ -258,10 +258,9 @@ public final class WorldEvents {
         if (event.phase != TickEvent.Phase.END || event.level.isClientSide
                 || !(event.level instanceof ServerLevel level) || level.getGameTime() % 5L != 0L) return;
 
-        for (ItemEntity cocoon : level.getEntitiesOfClass(ItemEntity.class,
-                new net.minecraft.world.phys.AABB(-3.0E7D, level.getMinBuildHeight(), -3.0E7D,
-                        3.0E7D, level.getMaxBuildHeight(), 3.0E7D),
-                item -> item.isAlive() && item.getItem().is(ModItems.BLACK_COCOON.get()))) {
+        for (Entity loaded : level.getAllEntities()) {
+            if (!(loaded instanceof ItemEntity cocoon) || !cocoon.isAlive()
+                    || !cocoon.getItem().is(ModItems.BLACK_COCOON.get())) continue;
             Animal animal = level.getEntitiesOfClass(Animal.class, cocoon.getBoundingBox().inflate(3.0D),
                             candidate -> candidate.isAlive())
                     .stream().min(java.util.Comparator.comparingDouble(cocoon::distanceToSqr)).orElse(null);
