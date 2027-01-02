@@ -382,11 +382,28 @@ public final class WorldEvents {
             if (!(loaded instanceof Animal animal) || !animal.isAlive()
                     || !animal.getPersistentData().getBoolean(INFECTED)) continue;
 
+            // Visible symptoms: purple mottling around the body and twitching filaments
+            // around the eyes and mouth. The particles are deliberately sparse.
+            if (level.getGameTime() % 20L == 0L) {
+                DustParticleOptions infectedFlesh = new DustParticleOptions(new Vector3f(0.20F, 0.015F, 0.24F), 1.15F);
+                double bodyY = animal.getY() + animal.getBbHeight() * 0.48D;
+                level.sendParticles(infectedFlesh, animal.getX(), bodyY, animal.getZ(),
+                        4, animal.getBbWidth() * 0.30D, animal.getBbHeight() * 0.22D,
+                        animal.getBbWidth() * 0.30D, 0.008D);
+                level.sendParticles(ParticleTypes.CRIMSON_SPORE,
+                        animal.getX(), animal.getY() + animal.getBbHeight() * 0.78D, animal.getZ(),
+                        3, 0.16D, 0.12D, 0.16D, 0.006D);
+            }
             if (level.getGameTime() % 40L == 0L) {
-                level.sendParticles(ParticleTypes.WITCH, animal.getX(), animal.getY() + animal.getBbHeight() * 0.75D,
-                        animal.getZ(), 5, 0.22D, 0.18D, 0.22D, 0.015D);
-                level.sendParticles(ParticleTypes.CRIMSON_SPORE, animal.getX(), animal.getY() + 0.15D,
-                        animal.getZ(), 3, 0.18D, 0.08D, 0.18D, 0.006D);
+                // Short drifting particle trails suggest thin tendrils writhing from the face.
+                double faceY = animal.getY() + animal.getBbHeight() * 0.82D;
+                double side = animal.getBbWidth() * 0.32D;
+                level.sendParticles(ParticleTypes.WITCH, animal.getX() - side, faceY,
+                        animal.getZ(), 2, 0.07D, 0.10D, 0.07D, 0.012D);
+                level.sendParticles(ParticleTypes.WITCH, animal.getX() + side, faceY,
+                        animal.getZ(), 2, 0.07D, 0.10D, 0.07D, 0.012D);
+                level.sendParticles(ParticleTypes.CRIMSON_SPORE, animal.getX(), faceY,
+                        animal.getZ(), 4, 0.12D, 0.10D, 0.12D, 0.01D);
             }
 
             if (level.getGameTime() < animal.getPersistentData().getLong(HATCH_AT)) continue;
