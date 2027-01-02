@@ -200,7 +200,7 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         if (day >= 8 && moving && tickCount % (day >= 10 ? 6 : 12) == 0) {
             BlockPos groundPos = blockPosition().below();
             var groundState = level().getBlockState(groundPos);
-            if (!groundState.isAir() && !groundState.getMaterial().isLiquid()) {
+            if (!groundState.isAir() && groundState.getFluidState().isEmpty()) {
                 int debris = Math.min(14, (day - 6) * 2);
                 server.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, groundState),
                         getX(), getY() + 0.06D, getZ(), debris,
