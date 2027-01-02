@@ -12,6 +12,7 @@ import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.entity.Entity;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.animal.Pig;
+import net.minecraft.world.entity.animal.Animal;
 import net.minecraft.world.entity.item.ItemEntity;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
@@ -177,6 +178,17 @@ public final class WorldEvents {
 
     @SubscribeEvent public static void parasiteDeath(LivingDeathEvent event) {
         if (!(event.getEntity() instanceof ParasiteEntity parasite) || !(parasite.level() instanceof ServerLevel level)) return;
+        if (parasite.getAgeDays() <= 5) {
+            if (parasite.getPersistentData().getBoolean("ParasitoAntiguoCocoonCreated")) return;
+            parasite.getPersistentData().putBoolean("ParasitoAntiguoCocoonCreated", true);
+            ItemEntity cocoon = new ItemEntity(level, parasite.getX(), parasite.getY() + 0.2D,
+                    parasite.getZ(), new ItemStack(ModItems.BLACK_COCOON.get()));
+            cocoon.setPickUpDelay(10);
+            level.addFreshEntity(cocoon);
+            level.sendParticles(ParticleTypes.CRIMSON_SPORE, parasite.getX(), parasite.getY(),
+                    parasite.getZ(), 32, 0.55D, 0.35D, 0.55D, 0.02D);
+            return;
+        }
         if (parasite.getAgeDays() < 10 || parasite.getPersistentData().getBoolean(EGG_CREATED)) return;
         parasite.getPersistentData().putBoolean(EGG_CREATED, true);
         ItemStack egg = new ItemStack(ModItems.PARASITE_EGG.get());
@@ -234,6 +246,38 @@ public final class WorldEvents {
                             .add(direction.scale(0.13D / distance)));
                     dropped.hurtMarked = true;
                 }
+            }
+        }
+    }
+
+    /**
+     * Dropped black cocoons attract nearby vanilla animals and are consumed
+     * when an animal reaches them. The item remains collectible by players.
+     */
+    @SubscribeEvent public static void animalsEatCocoons(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.level.isClientSide
+                || !(event.level instanceof ServerLevel level) || level.getGameTime() % 5L != 0L) return;
+
+        for (ItemEntity cocoon : level.getEntitiesOfClass(ItemEntity.class,
+                new net.minecraft.world.phys.AABB(-3.0E7D, level.getMinBuildHeight(), -3.0E7D,
+                        3.0E7D, level.getMaxBuildHeight(), 3.0E7D),
+                item -> item.isAlive() && item.getItem().is(ModItems.BLACK_COCOON.get()))) {
+            Animal animal = level.getEntitiesOfClass(Animal.class, cocoon.getBoundingBox().inflate(3.0D),
+                            candidate -> candidate.isAlive())
+                    .stream().min(java.util.Comparator.comparingDouble(cocoon::distanceToSqr)).orElse(null);
+            if (animal == null) continue;
+            Vec3 toAnimal = animal.position().add(0.0D, animal.getBbHeight() * 0.45D, 0.0D)
+                    .subtract(cocoon.position());
+            if (toAnimal.lengthSqr() <= 1.8D) {
+                cocoon.discard();
+                level.playSound(null, animal.blockPosition(), SoundEvents.GENERIC_EAT,
+                        SoundSource.NEUTRAL, 0.7F, 0.8F + level.random.nextFloat() * 0.3F);
+                level.sendParticles(ParticleTypes.CRIMSON_SPORE, animal.getX(), animal.getY() + 0.35D,
+                        animal.getZ(), 7, 0.2D, 0.15D, 0.2D, 0.01D);
+            } else {
+                Vec3 pull = toAnimal.normalize().scale(0.055D);
+                cocoon.setDeltaMovement(cocoon.getDeltaMovement().scale(0.55D).add(pull));
+                cocoon.hurtMarked = true;
             }
         }
     }
