@@ -65,47 +65,6 @@ public final class WorldEvents {
     @SubscribeEvent public static void playerTick(TickEvent.PlayerTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.player.level().isClientSide || !(event.player.level() instanceof ServerLevel level)) return;
         Player player = event.player;
-        if (player.tickCount % 10 == 0) {
-            for (Pig pig : level.getEntitiesOfClass(Pig.class, player.getBoundingBox().inflate(24))) {
-                if (!pig.getPersistentData().getBoolean(INFECTED)) {
-                    processObservedPigDigging(player, pig, level);
-                    continue;
-                }
-                if (level.getGameTime() < pig.getPersistentData().getLong(HATCH_AT)) continue;
-                Vec3 direction = pig.getEyePosition().subtract(player.getEyePosition()).normalize();
-                if (player.getLookAngle().dot(direction) > 0.985D && player.hasLineOfSight(pig)) {
-                    ParasiteEntity baby = ModEntities.PARASITE.get().create(level);
-                    if (baby != null) {
-                        baby.setAgeDays(1); baby.moveTo(pig.getX(), pig.getY() + 0.15D, pig.getZ(), pig.getYRot(), 0);
-                        level.addFreshEntity(baby);
-                        pig.getPersistentData().remove(INFECTED); pig.getPersistentData().remove(HATCH_AT);
-                        pig.hurt(level.damageSources().generic(), pig.getHealth() + 1.0F);
-                        level.sendParticles(ParticleTypes.DAMAGE_INDICATOR, pig.getX(), pig.getY()+0.5, pig.getZ(), 28, 0.5, 0.4, 0.5, 0.1);
-                    }
-                    break;
-                }
-            }
-            // An egg placed inside a compatible animal hatches after fifteen in-game minutes.
-            for (LivingEntity carrier : level.getEntitiesOfClass(LivingEntity.class, player.getBoundingBox().inflate(64), e -> e.getPersistentData().getBoolean("ParasitoAntiguoEggCarrier"))) {
-                long inserted = carrier.getPersistentData().getLong("ParasitoAntiguoEggAt");
-                if (level.getGameTime() - inserted >= 18000L) {
-                    ParasiteEntity hatchling = ModEntities.PARASITE.get().create(level);
-                    if (hatchling != null) { hatchling.moveTo(carrier.getX(), carrier.getY()+0.1, carrier.getZ(), carrier.getYRot(), 0); level.addFreshEntity(hatchling); }
-                    carrier.getPersistentData().remove("ParasitoAntiguoEggCarrier");
-                    carrier.hurt(level.damageSources().generic(), carrier.getHealth()+1.0F);
-                }
-            }
-            // A dropped egg has a 15-minute in-world life. It can be picked up before expiry.
-            for (ItemEntity item : level.getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(32))) {
-                if (!item.getItem().is(ModItems.PARASITE_EGG.get())) continue;
-                long born = item.getPersistentData().getLong("ParasitoEggBorn");
-                if (born == 0) item.getPersistentData().putLong("ParasitoEggBorn", level.getGameTime());
-                else if (level.getGameTime() - born >= 18000L) {
-                    level.sendParticles(ParticleTypes.SMOKE, item.getX(), item.getY()+0.2, item.getZ(), 24, 0.3, 0.3, 0.3, 0.03);
-                    item.discard();
-                }
-            }
-        }
         ParasiteEntity guard = level.getEntitiesOfClass(ParasiteEntity.class, player.getBoundingBox().inflate(64)).stream().filter(ParasiteEntity::protectsPlayer).findFirst().orElse(null);
         if (guard != null && !player.getAbilities().invulnerable && player.fallDistance > 7.0F) {
             player.fallDistance = 0; player.setDeltaMovement(0, 0, 0);
@@ -377,6 +336,36 @@ public final class WorldEvents {
     @SubscribeEvent public static void infectedAnimalTick(TickEvent.LevelTickEvent event) {
         if (event.phase != TickEvent.Phase.END || event.level.isClientSide
                 || !(event.level instanceof ServerLevel level) || level.getGameTime() % 20L != 0L) return;
+
+        // Egg carriers and dropped eggs are processed at world level, not relative to a player.
+        // This keeps incubation running when every player leaves the area.
+        for (Entity loaded : level.getAllEntities()) {
+            if (loaded instanceof LivingEntity carrier
+                    && carrier.getPersistentData().getBoolean("ParasitoAntiguoEggCarrier")
+                    && level.getGameTime() - carrier.getPersistentData().getLong("ParasitoAntiguoEggAt") >= 18000L) {
+                carrier.getPersistentData().remove("ParasitoAntiguoEggCarrier");
+                carrier.getPersistentData().remove("ParasitoAntiguoEggAt");
+                double x = carrier.getX(), y = carrier.getY() + 0.1D, z = carrier.getZ();
+                float yaw = carrier.getYRot();
+                carrier.hurt(level.damageSources().generic(), carrier.getHealth() + 1.0F);
+                ParasiteEntity hatchling = ModEntities.PARASITE.get().create(level);
+                if (hatchling != null) {
+                    hatchling.setAgeDays(1);
+                    hatchling.moveTo(x, y, z, yaw, 0.0F);
+                    level.addFreshEntity(hatchling);
+                }
+                level.sendParticles(ParticleTypes.DAMAGE_INDICATOR, x, y, z, 24, 0.35D, 0.3D, 0.35D, 0.08D);
+            } else if (loaded instanceof ItemEntity item && item.isAlive()
+                    && item.getItem().is(ModItems.PARASITE_EGG.get())) {
+                long born = item.getPersistentData().getLong("ParasitoEggBorn");
+                if (born == 0L) item.getPersistentData().putLong("ParasitoEggBorn", level.getGameTime());
+                else if (level.getGameTime() - born >= 18000L) {
+                    level.sendParticles(ParticleTypes.SMOKE, item.getX(), item.getY() + 0.2D,
+                            item.getZ(), 24, 0.3D, 0.3D, 0.3D, 0.03D);
+                    item.discard();
+                }
+            }
+        }
 
         for (Entity loaded : level.getAllEntities()) {
             if (!(loaded instanceof Animal animal) || !animal.isAlive()
