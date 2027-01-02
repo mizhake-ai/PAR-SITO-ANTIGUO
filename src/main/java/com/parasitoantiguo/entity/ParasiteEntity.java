@@ -4,6 +4,8 @@ import com.parasitoantiguo.ai.ParasiteHuntGoal;
 import com.parasitoantiguo.ai.ParasiteMemory;
 import com.parasitoantiguo.growth.GrowthStage;
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.particles.BlockParticleOption;
+import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
@@ -174,7 +176,38 @@ public class ParasiteEntity extends net.minecraft.world.entity.monster.Monster {
         }
 
         if (grabTicks > 0) updateGrab();
+        emitGroundMovementEffects();
         updateModelAnimation();
+    }
+
+    /**
+     * Dust begins subtly on day six. From day eight onward, moving feet
+     * disturb the actual surface block as the creature grows.
+     */
+    private void emitGroundMovementEffects() {
+        int day = getAgeDays();
+        if (day < 6 || !(level() instanceof ServerLevel server)) return;
+        boolean moving = getDeltaMovement().horizontalDistanceSqr() > 0.001D;
+        if (!moving && tickCount % 60 != 0) return;
+
+        if (tickCount % (day >= 10 ? 8 : 14) == 0) {
+            int dustCount = Math.min(10, day - 4);
+            double spread = Math.max(0.18D, Math.min(2.0D, getBbWidth() * 0.18D));
+            server.sendParticles(ParticleTypes.CLOUD, getX(), getY() + 0.04D, getZ(),
+                    dustCount, spread, 0.04D, spread, 0.015D + day * 0.002D);
+        }
+
+        if (day >= 8 && moving && tickCount % (day >= 10 ? 6 : 12) == 0) {
+            BlockPos groundPos = blockPosition().below();
+            var groundState = level().getBlockState(groundPos);
+            if (!groundState.isAir() && !groundState.getMaterial().isLiquid()) {
+                int debris = Math.min(14, (day - 6) * 2);
+                server.sendParticles(new BlockParticleOption(ParticleTypes.BLOCK, groundState),
+                        getX(), getY() + 0.06D, getZ(), debris,
+                        Math.max(0.12D, getBbWidth() * 0.16D), 0.08D,
+                        Math.max(0.12D, getBbWidth() * 0.16D), 0.08D);
+            }
+        }
     }
 
     /**
