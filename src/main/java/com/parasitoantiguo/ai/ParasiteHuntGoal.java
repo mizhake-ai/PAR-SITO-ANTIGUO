@@ -52,7 +52,11 @@ public final class ParasiteHuntGoal extends Goal {
                         .thenComparingDouble(parasite::distanceToSqr))
                 .orElse(null);
 
-        return target != null && target != current;
+        if (target == current) {
+            nextRetargetTick = parasite.tickCount + 20;
+            return false;
+        }
+        return target != null;
     }
 
     private boolean hasNearbyGolem() {
@@ -63,11 +67,16 @@ public final class ParasiteHuntGoal extends Goal {
 
     private boolean isValid(LivingEntity entity) {
         if (entity instanceof Player player) {
-            return parasite.getAgeDays() >= 10 && !player.isCreative() && !player.isSpectator();
+            // The colossus follows remembered sound, not a permanently visible player.
+            return parasite.getAgeDays() >= 10 && !player.isCreative() && !player.isSpectator()
+                    && parasite.memory().hasRecentTrail(parasite.level().getGameTime(), 1200);
         }
         if (entity instanceof ParasiteEntity rival) return rival != parasite;
         if (entity instanceof IronGolem && parasite.getAgeDays() <= 5) return false;
-        return entity instanceof Mob;
+        if (entity instanceof Monster || entity instanceof IronGolem) return true;
+        // Passive prey are hunted only at close range, preventing the creature
+        // from locking onto every distant chicken, sheep or villager.
+        return entity instanceof Mob && parasite.distanceToSqr(entity) <= 64.0D;
     }
 
     private int priority(LivingEntity entity) {
