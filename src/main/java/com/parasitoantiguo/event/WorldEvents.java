@@ -371,31 +371,49 @@ public final class WorldEvents {
             if (!(loaded instanceof Animal animal) || !animal.isAlive()
                     || !animal.getPersistentData().getBoolean(INFECTED)) continue;
 
-            // Visible symptoms: purple mottling around the body and twitching filaments
-            // around the eyes and mouth. The particles are deliberately sparse.
+            long hatchAt = animal.getPersistentData().getLong(HATCH_AT);
+            long remaining = Math.max(0L, hatchAt - level.getGameTime());
+            // Symptoms intensify as the parasite approaches emergence.
+            // This is a staged warning effect; it does not pretend to deform vanilla animal meshes.
+            int severity = remaining <= 2400L ? 3 : remaining <= 12000L ? 2 : 1;
             if (level.getGameTime() % 20L == 0L) {
-                DustParticleOptions infectedFlesh = new DustParticleOptions(new Vector3f(0.20F, 0.015F, 0.24F), 1.15F);
+                DustParticleOptions infectedFlesh = new DustParticleOptions(
+                        new Vector3f(0.20F, 0.015F, 0.24F), 1.15F + severity * 0.18F);
                 double bodyY = animal.getY() + animal.getBbHeight() * 0.48D;
+                int spots = 3 + severity * 3;
                 level.sendParticles(infectedFlesh, animal.getX(), bodyY, animal.getZ(),
-                        4, animal.getBbWidth() * 0.30D, animal.getBbHeight() * 0.22D,
-                        animal.getBbWidth() * 0.30D, 0.008D);
+                        spots, animal.getBbWidth() * 0.34D, animal.getBbHeight() * 0.24D,
+                        animal.getBbWidth() * 0.34D, 0.008D + severity * 0.002D);
                 level.sendParticles(ParticleTypes.CRIMSON_SPORE,
                         animal.getX(), animal.getY() + animal.getBbHeight() * 0.78D, animal.getZ(),
-                        3, 0.16D, 0.12D, 0.16D, 0.006D);
+                        2 + severity * 2, 0.16D, 0.12D, 0.16D, 0.006D + severity * 0.002D);
+                if (severity == 3) {
+                    DustParticleOptions bloodMist = new DustParticleOptions(
+                            new Vector3f(0.58F, 0.005F, 0.018F), 1.25F);
+                    level.sendParticles(bloodMist, animal.getX(),
+                            animal.getY() + animal.getBbHeight() * 0.42D, animal.getZ(),
+                            5, animal.getBbWidth() * 0.28D, animal.getBbHeight() * 0.18D,
+                            animal.getBbWidth() * 0.28D, 0.012D);
+                }
             }
-            if (level.getGameTime() % 40L == 0L) {
-                // Short drifting particle trails suggest thin tendrils writhing from the face.
+            if (level.getGameTime() % (severity == 3 ? 20L : 40L) == 0L) {
+                // Short drifting trails around the face represent the parasite probing outward.
                 double faceY = animal.getY() + animal.getBbHeight() * 0.82D;
                 double side = animal.getBbWidth() * 0.32D;
+                int tendrils = severity + 1;
                 level.sendParticles(ParticleTypes.WITCH, animal.getX() - side, faceY,
-                        animal.getZ(), 2, 0.07D, 0.10D, 0.07D, 0.012D);
+                        animal.getZ(), tendrils, 0.07D, 0.10D, 0.07D, 0.012D);
                 level.sendParticles(ParticleTypes.WITCH, animal.getX() + side, faceY,
-                        animal.getZ(), 2, 0.07D, 0.10D, 0.07D, 0.012D);
+                        animal.getZ(), tendrils, 0.07D, 0.10D, 0.07D, 0.012D);
                 level.sendParticles(ParticleTypes.CRIMSON_SPORE, animal.getX(), faceY,
-                        animal.getZ(), 4, 0.12D, 0.10D, 0.12D, 0.01D);
+                        animal.getZ(), 3 + severity, 0.12D, 0.10D, 0.12D, 0.01D);
+                if (severity == 3) {
+                    level.playSound(null, animal.blockPosition(), SoundEvents.SLIME_SQUISH,
+                            SoundSource.HOSTILE, 0.25F, 0.45F + level.random.nextFloat() * 0.2F);
+                }
             }
 
-            if (level.getGameTime() < animal.getPersistentData().getLong(HATCH_AT)) continue;
+            if (level.getGameTime() < hatchAt) continue;
             animal.getPersistentData().remove(INFECTED);
             animal.getPersistentData().remove(HATCH_AT);
             DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.62F, 0.005F, 0.018F), 1.8F);
