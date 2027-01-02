@@ -7,6 +7,7 @@ import com.parasitoantiguo.registry.ModEntities;
 import com.parasitoantiguo.registry.ModItems;
 import net.minecraft.core.particles.ParticleTypes;
 import net.minecraft.core.particles.DustParticleOptions;
+import net.minecraft.core.BlockPos;
 import org.joml.Vector3f;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
@@ -307,14 +308,54 @@ public final class WorldEvents {
                     .subtract(cocoon.position());
             if (toAnimal.lengthSqr() <= 1.8D) {
                 cocoon.discard();
+                animal.getPersistentData().putBoolean(INFECTED, true);
+                animal.getPersistentData().putLong(HATCH_AT, level.getGameTime() + 48000L);
                 level.playSound(null, animal.blockPosition(), SoundEvents.GENERIC_EAT,
                         SoundSource.NEUTRAL, 0.7F, 0.8F + level.random.nextFloat() * 0.3F);
                 level.sendParticles(ParticleTypes.CRIMSON_SPORE, animal.getX(), animal.getY() + 0.35D,
-                        animal.getZ(), 7, 0.2D, 0.15D, 0.2D, 0.01D);
+                        animal.getZ(), 12, 0.25D, 0.2D, 0.25D, 0.015D);
             } else {
                 Vec3 pull = toAnimal.normalize().scale(0.055D);
                 cocoon.setDeltaMovement(cocoon.getDeltaMovement().scale(0.55D).add(pull));
                 cocoon.hurtMarked = true;
+            }
+        }
+    }
+
+    @SubscribeEvent public static void infectedAnimalTick(TickEvent.LevelTickEvent event) {
+        if (event.phase != TickEvent.Phase.END || event.level.isClientSide
+                || !(event.level instanceof ServerLevel level) || level.getGameTime() % 20L != 0L) return;
+
+        for (Entity loaded : level.getAllEntities()) {
+            if (!(loaded instanceof Animal animal) || !animal.isAlive()
+                    || !animal.getPersistentData().getBoolean(INFECTED)) continue;
+
+            if (level.getGameTime() % 40L == 0L) {
+                level.sendParticles(ParticleTypes.WITCH, animal.getX(), animal.getY() + animal.getBbHeight() * 0.75D,
+                        animal.getZ(), 5, 0.22D, 0.18D, 0.22D, 0.015D);
+                level.sendParticles(ParticleTypes.CRIMSON_SPORE, animal.getX(), animal.getY() + 0.15D,
+                        animal.getZ(), 3, 0.18D, 0.08D, 0.18D, 0.006D);
+            }
+
+            if (level.getGameTime() < animal.getPersistentData().getLong(HATCH_AT)) continue;
+            animal.getPersistentData().remove(INFECTED);
+            animal.getPersistentData().remove(HATCH_AT);
+            DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.62F, 0.005F, 0.018F), 1.8F);
+            level.sendParticles(blood, animal.getX(), animal.getY() + animal.getBbHeight() * 0.45D,
+                    animal.getZ(), 48, 0.5D, 0.35D, 0.5D, 0.06D);
+            level.sendParticles(ParticleTypes.CRIMSON_SPORE, animal.getX(), animal.getY() + 0.4D,
+                    animal.getZ(), 32, 0.45D, 0.35D, 0.45D, 0.025D);
+            level.playSound(null, animal.blockPosition(), SoundEvents.ZOMBIE_INFECT,
+                    SoundSource.HOSTILE, 1.0F, 0.55F);
+
+            double x = animal.getX(), y = animal.getY() + 0.12D, z = animal.getZ();
+            float yaw = animal.getYRot();
+            animal.hurt(level.damageSources().generic(), animal.getHealth() + 1.0F);
+            ParasiteEntity larva = ModEntities.PARASITE.get().create(level);
+            if (larva != null) {
+                larva.setAgeDays(1);
+                larva.moveTo(x, y, z, yaw, 0.0F);
+                level.addFreshEntity(larva);
             }
         }
     }
