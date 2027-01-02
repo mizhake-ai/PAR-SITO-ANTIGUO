@@ -6,6 +6,8 @@ import com.parasitoantiguo.item.OfferingItem;
 import com.parasitoantiguo.registry.ModEntities;
 import com.parasitoantiguo.registry.ModItems;
 import net.minecraft.core.particles.ParticleTypes;
+import net.minecraft.core.particles.DustParticleOptions;
+import org.joml.Vector3f;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
@@ -209,14 +211,50 @@ public final class WorldEvents {
     @SubscribeEvent public static void bossSwordGate(LivingHurtEvent event) {
         if (!(event.getEntity() instanceof ParasiteEntity parasite) || parasite.getAgeDays() < 10) return;
         Entity attacker = event.getSource().getEntity();
-        if (attacker instanceof Player player) {
-            ItemStack weapon = player.getMainHandItem();
-            if (weapon.getItem() instanceof SwordItem sword && (sword.getTier() == Tiers.DIAMOND || sword.getTier() == Tiers.NETHERITE)) {
-                parasite.getPersistentData().putBoolean("SwordAwakened", true);
-                return;
-            }
+        if (!(attacker instanceof Player player)) {
+            if (!parasite.getPersistentData().getBoolean("SwordRegenerationDisabled")) event.setAmount(0.0F);
+            return;
         }
-        if (!parasite.getPersistentData().getBoolean("SwordAwakened")) event.setAmount(0.0F);
+
+        ItemStack weapon = player.getMainHandItem();
+        if (!(weapon.getItem() instanceof SwordItem sword)) {
+            if (!parasite.getPersistentData().getBoolean("SwordRegenerationDisabled")) event.setAmount(0.0F);
+            return;
+        }
+
+        var data = parasite.getPersistentData();
+        if (sword.getTier() == Tiers.DIAMOND || sword.getTier() == Tiers.NETHERITE) {
+            data.putBoolean("SwordAware", true);
+            data.putBoolean("SwordRegenerationDisabled", true);
+            data.putBoolean("SwordAwakened", true);
+            parasite.setTarget(player);
+            event.setAmount(event.getAmount() * 1.35F);
+            if (parasite.level() instanceof ServerLevel level) {
+                DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.72F, 0.005F, 0.015F), 1.6F);
+                level.sendParticles(blood, parasite.getX(), parasite.getY() + parasite.getBbHeight() * 0.5D,
+                        parasite.getZ(), 24, Math.max(0.35D, parasite.getBbWidth() * 0.16D),
+                        0.45D, Math.max(0.35D, parasite.getBbWidth() * 0.16D), 0.06D);
+            }
+            return;
+        }
+
+        int strikes = data.getInt("SwordStrikeCount") + 1;
+        data.putInt("SwordStrikeCount", strikes);
+        if (sword.getTier() == Tiers.IRON) {
+            data.putLong("IronSwordSlowUntil", parasite.level().getGameTime() + 240L);
+            event.setAmount(event.getAmount() * 1.25F);
+        }
+        if (strikes >= 3) {
+            data.putBoolean("SwordAware", true);
+            parasite.setTarget(player);
+        }
+        if (parasite.level() instanceof ServerLevel level) {
+            DustParticleOptions blood = new DustParticleOptions(new Vector3f(0.56F, 0.012F, 0.02F), 1.25F);
+            level.sendParticles(blood, parasite.getX(), parasite.getY() + parasite.getBbHeight() * 0.5D,
+                    parasite.getZ(), sword.getTier() == Tiers.IRON ? 18 : 10,
+                    Math.max(0.25D, parasite.getBbWidth() * 0.12D), 0.3D,
+                    Math.max(0.25D, parasite.getBbWidth() * 0.12D), 0.035D);
+        }
     }
 
     @SubscribeEvent public static void drawFoodToParasite(TickEvent.LevelTickEvent event) {
